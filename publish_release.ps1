@@ -1,0 +1,41 @@
+param(
+    [Parameter(Mandatory = $true)][int]$VersionCode,
+    [Parameter(Mandatory = $true)][string]$VersionName,
+    [string]$Notes = "Bug fixes and improvements",
+    [string]$ApkPath = "app\build\outputs\apk\debug\app-debug.apk"
+)
+
+$ErrorActionPreference = "Stop"
+$Repo = "krrish-1-0/universal-rabbit-suite"
+$Tag = "v$VersionName"
+$AssetName = "UniversalRabbitSuite-$Tag-debug.apk"
+
+if (-not (Test-Path $ApkPath)) {
+    throw "APK not found at $ApkPath. Run .\build_apk.bat or 'gradle assembleDebug' first."
+}
+
+$TempApk = Join-Path $env:TEMP $AssetName
+Copy-Item -Path $ApkPath -Destination $TempApk -Force
+
+Write-Host "Uploading $AssetName to GitHub Release $Tag..."
+gh release create $Tag "$TempApk" --repo $Repo --title "Universal Rabbit Suite $Tag" --notes "$Notes"
+
+$ApkUrl = "https://github.com/$Repo/releases/download/$Tag/$AssetName"
+$VersionJson = [ordered]@{
+    latest_version = $VersionCode
+    version_name   = $VersionName
+    apk_url        = $ApkUrl
+    release_notes  = $Notes
+} | ConvertTo-Json -Depth 4
+
+$VersionJson | Set-Content -Path "version.json" -Encoding UTF8
+
+Write-Host "Updated version.json:"
+Get-Content "version.json"
+
+git add version.json
+git commit -m "chore: update version.json to $Tag (build $VersionCode)"
+git push origin main
+
+Remove-Item -Path $TempApk -Force -ErrorAction SilentlyContinue
+Write-Host "Done! Installed apps will prompt users to update to $Tag (build $VersionCode)."

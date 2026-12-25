@@ -1,0 +1,30 @@
+{
+  "manifest_version": 2,
+  "name": "Universal Shields & Proxy Router",
+  "version": "3.0.0",
+  "description": "Static ad/tracker cleanup (beta) and user-configured HTTP/HTTPS/SOCKS5 proxy routing.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "universal-shield@universalbrowser.app"
+    }
+  },
+  "permissions": [
+    "webRequest",
+    "webRequestBlocking",
+    "webRequestAuthProvider",
+    "proxy",
+    "nativeMessaging",
+    "geckoViewAddons",
+    "<all_urls>"
+  ],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

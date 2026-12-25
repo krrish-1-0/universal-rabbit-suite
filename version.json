@@ -1,0 +1,6 @@
+{
+  "latest_version": 8,
+  "version_name": "7.0.0",
+  "apk_url": "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v7.0.0/UniversalRabbitSuite-v7.0.0-debug.apk",
+  "release_notes": "Initial v7.0.0 release with GitHub Releases + version.json in-app auto-updater."
+}

@@ -1,0 +1,25 @@
+# Gradle & Kotlin build caches
+.gradle/
+.kotlin/
+build/
+app/build/
+embedded_app/build/
+
+# Android Studio / local environment
+local.properties
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# JVM crash/replay logs & PowerShell cache
+replay_pid*.log
+hs_err_pid*.log
+Microsoft/
+
+# Compiled APKs exceed GitHub's 100 MB git file limit.
+# APKs are hosted under GitHub Releases instead.
+*.apk
+*.aab
+*.jks
+*.keystore
