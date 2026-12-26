@@ -17,8 +17,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import com.universalbrowser.app.ui.designsystem.AnimatedLoadingBar
 import androidx.compose.foundation.background
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -488,7 +490,21 @@ fun BrowserScreen(
                                                     activeDestination = SuiteDestination.LIBRARY
                                                     librarySegment = LibrarySegment.DOWNLOADS
                                                 },
-                                                onStartTour = { showTour = true }
+                                                onStartTour = { showTour = true },
+                                                onOpenMusic = {
+                                                    activeDestination = SuiteDestination.LIBRARY
+                                                    librarySegment = LibrarySegment.MUSIC
+                                                },
+                                                onOpenVideo = {
+                                                    activeDestination = SuiteDestination.LIBRARY
+                                                    librarySegment = LibrarySegment.VIDEO
+                                                },
+                                                onOpenApps = {
+                                                    activeDestination = SuiteDestination.APPS
+                                                },
+                                                onSwitchTab = { tabId -> viewModel.switchTab(tabId) },
+                                                onToggleMiniPlayPause = { viewModel.togglePlayPauseLocalAudio() },
+                                                onMiniNextTrack = { viewModel.playNextLocalAudio() }
                                             )
                                         } else {
                                             key(uiState.sessionVersion) {
@@ -1059,44 +1075,63 @@ fun AuroraBackground(
     modifier: Modifier = Modifier
 ) {
     val baseBg = MaterialTheme.colorScheme.background
-    val pulseAlpha = if (!reduceMotion) {
-        val transition = rememberInfiniteTransition(label = "auroraPulse")
+    val pulse = if (!reduceMotion) {
+        val transition = rememberInfiniteTransition(label = "spatialAurora")
         val a by transition.animateFloat(
-            initialValue = 0.06f,
-            targetValue = 0.14f,
+            initialValue = 0f,
+            targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4800, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 6500, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
-            label = "auroraAlpha"
+            label = "auroraShift"
         )
         a
     } else {
-        0.04f
+        0.5f
     }
 
-    val brush = remember(wallpaperPreset, accentPreset, isPrivateMode, pulseAlpha, baseBg) {
-        when {
-            isPrivateMode -> Brush.verticalGradient(listOf(Color(0xFF241C35), Color(0xFF14111D)))
-            wallpaperPreset == WallpaperPreset.MIDNIGHT_OLED -> Brush.verticalGradient(listOf(Color.Black, Color(0xFF0A0A0D)))
-            wallpaperPreset == WallpaperPreset.NEBULA_GLOW -> Brush.verticalGradient(
-                listOf(
-                    Color(0xFF312E81).copy(alpha = pulseAlpha * 2.2f),
-                    baseBg,
-                    Color(0xFF1E1B4B).copy(alpha = pulseAlpha * 1.6f)
-                )
+    val orb1Color = when {
+        isPrivateMode -> Color(0xFF7C3AED)
+        wallpaperPreset == WallpaperPreset.MIDNIGHT_OLED -> Color(0xFF1E293B)
+        wallpaperPreset == WallpaperPreset.NEBULA_GLOW -> Color(0xFF6366F1)
+        wallpaperPreset == WallpaperPreset.MINIMAL_SLATE -> accentPreset.primary.copy(alpha = 0.4f)
+        else -> accentPreset.primary
+    }
+    val orb2Color = when {
+        isPrivateMode -> Color(0xFFC026D3)
+        wallpaperPreset == WallpaperPreset.MIDNIGHT_OLED -> Color(0xFF0F172A)
+        wallpaperPreset == WallpaperPreset.NEBULA_GLOW -> Color(0xFF06B6D4)
+        wallpaperPreset == WallpaperPreset.MINIMAL_SLATE -> accentPreset.secondary.copy(alpha = 0.35f)
+        else -> accentPreset.secondary
+    }
+    val topAlpha = if (wallpaperPreset == WallpaperPreset.MIDNIGHT_OLED) 0.14f else 0.24f + (pulse * 0.10f)
+    val botAlpha = if (wallpaperPreset == WallpaperPreset.MIDNIGHT_OLED) 0.10f else 0.16f + ((1f - pulse) * 0.08f)
+
+    Box(modifier = modifier.fillMaxSize().background(baseBg)) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(orb1Color.copy(alpha = topAlpha), Color.Transparent),
+                    center = Offset(w * (0.18f + pulse * 0.12f), h * 0.12f),
+                    radius = w * 0.85f
+                ),
+                radius = w * 0.85f,
+                center = Offset(w * (0.18f + pulse * 0.12f), h * 0.12f)
             )
-            wallpaperPreset == WallpaperPreset.MINIMAL_SLATE -> Brush.verticalGradient(listOf(baseBg, baseBg))
-            else -> Brush.verticalGradient(
-                listOf(
-                    accentPreset.primary.copy(alpha = pulseAlpha),
-                    baseBg,
-                    baseBg
-                )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(orb2Color.copy(alpha = botAlpha), Color.Transparent),
+                    center = Offset(w * (0.86f - pulse * 0.10f), h * 0.82f),
+                    radius = w * 0.90f
+                ),
+                radius = w * 0.90f,
+                center = Offset(w * (0.86f - pulse * 0.10f), h * 0.82f)
             )
         }
     }
-    Box(modifier = modifier.fillMaxSize().background(brush))
 }
 
 @Composable
@@ -1113,41 +1148,136 @@ private fun BrowserTopBar(
     onOpenShields: () -> Unit,
     onOpenMenu: () -> Unit
 ) {
-    val accent = uiState.appearanceConfig.accentPreset.primary
+    val accent = MaterialTheme.colorScheme.primary
     val compact = uiState.appearanceConfig.urlBarStyle == UrlBarStyle.COMPACT
+
+    if (isHome) {
+        // Minimal Spatial OS Status Bar on Home (no redundant double search bar!)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                modifier = Modifier.clickable(onClick = onOpenShields)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Shield,
+                        contentDescription = "Shields",
+                        tint = if (uiState.shieldEnabled) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (uiState.shieldEnabled) "Shields On • ${uiState.privacyStats.totalTrackersBlocked}" else "Shields Off",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                    modifier = Modifier.clickable(onClick = onOpenTabs)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "${uiState.tabs.size.coerceAtMost(99)}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = accent
+                        )
+                        Text(
+                            text = if (uiState.tabs.size == 1) "Tab" else "Tabs",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clickable(onClick = onOpenMenu)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Menu,
+                            contentDescription = "Menu",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = if (compact) 4.dp else 8.dp),
+            .padding(horizontal = 8.dp, vertical = if (compact) 4.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (uiState.canGoBack) {
-            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", modifier = Modifier.size(20.dp))
             }
         }
         if (uiState.canGoForward) {
-            IconButton(onClick = onForward, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onForward, modifier = Modifier.size(38.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward", modifier = Modifier.size(20.dp))
             }
         }
         Surface(
             modifier = Modifier.weight(1f),
-            shape = if (compact) RoundedCornerShape(14.dp) else RabbitShapes.field,
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            shape = if (compact) RoundedCornerShape(16.dp) else RabbitShapes.field,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+            border = BorderStroke(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(
+                        (if (uiState.isPrivateMode) Color(0xFF8B5CF6) else accent).copy(alpha = 0.55f),
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                )
+            )
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     imageVector = if (uiState.isPrivateMode) Icons.Default.VisibilityOff
-                    else if (uiState.isSecure && !isHome) Icons.Default.Lock
+                    else if (uiState.isSecure) Icons.Default.Lock
                     else Icons.Default.Search,
                     contentDescription = null,
-                    tint = if (uiState.isPrivateMode) Color(0xFF9F7AEA) else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
+                    tint = if (uiState.isPrivateMode) Color(0xFFA78BFA)
+                    else if (uiState.isSecure) Color(0xFF10B981)
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(17.dp)
                 )
                 TextField(
                     value = addressInput,
@@ -1170,42 +1300,44 @@ private fun BrowserTopBar(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { onSubmitAddress() })
                 )
-                if (!isHome) {
-                    IconButton(onClick = onReloadOrStop, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            imageVector = if (uiState.isLoading) Icons.Default.Close else Icons.Default.Refresh,
-                            contentDescription = "Reload",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                IconButton(onClick = onReloadOrStop, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        imageVector = if (uiState.isLoading) Icons.Default.Close else Icons.Default.Refresh,
+                        contentDescription = "Reload",
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
         Spacer(Modifier.width(4.dp))
-        IconButton(onClick = onOpenShields) {
+        IconButton(onClick = onOpenShields, modifier = Modifier.size(38.dp)) {
             Icon(
                 imageVector = Icons.Default.Shield,
                 contentDescription = "Shields",
-                tint = if (uiState.shieldEnabled) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                tint = if (uiState.shieldEnabled) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
             )
         }
-        Box(
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
             modifier = Modifier
-                .padding(horizontal = 4.dp)
-                .size(28.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .padding(horizontal = 2.dp)
+                .size(30.dp)
                 .clickable(onClick = onOpenTabs)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = uiState.tabs.size.coerceAtMost(99).toString(),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = uiState.tabs.size.coerceAtMost(99).toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = accent
+                )
+            }
         }
-        IconButton(onClick = onOpenMenu) {
-            Icon(Icons.Default.Menu, contentDescription = "Menu")
+        IconButton(onClick = onOpenMenu, modifier = Modifier.size(38.dp)) {
+            Icon(Icons.Default.Menu, contentDescription = "Menu", modifier = Modifier.size(20.dp))
         }
     }
 }

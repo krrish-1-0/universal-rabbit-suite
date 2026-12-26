@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.universalbrowser.app.core.capability.CapabilityStatus
@@ -56,40 +58,47 @@ import com.universalbrowser.app.core.capability.CapabilityStatus
 fun RabbitPressCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(16.dp),
+    shape: Shape = RoundedCornerShape(22.dp),
     selected: Boolean = false,
     reduceMotion: Boolean = false,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f),
+    containerColor: Color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
     content: @Composable ColumnScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && !reduceMotion) 0.975f else 1f,
+        targetValue = if (pressed && !reduceMotion) 0.965f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "pressCardScale"
     )
     val animatedBg by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
         } else {
             containerColor
         },
         animationSpec = tween(220),
         label = "pressCardBg"
     )
-    val animatedBorder by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-        } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-        },
-        animationSpec = tween(220),
-        label = "pressCardBorder"
-    )
+    val borderBrush = if (selected) {
+        Brush.linearGradient(
+            listOf(
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
+            )
+        )
+    } else {
+        Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = 0.14f),
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                Color.White.copy(alpha = 0.04f)
+            )
+        )
+    }
 
     Surface(
         modifier = modifier
@@ -105,9 +114,103 @@ fun RabbitPressCard(
             ),
         shape = shape,
         color = animatedBg,
-        border = BorderStroke(1.dp, animatedBorder)
+        border = BorderStroke(1.dp, borderBrush)
     ) {
         Column(content = content)
+    }
+}
+
+@Composable
+fun GlassSegmentedControl(
+    items: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    reduceMotion: Boolean = false
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+        border = BorderStroke(
+            1.dp,
+            Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.14f),
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                )
+            )
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEachIndexed { index, label ->
+                val isSelected = index == selectedIndex
+                val bgColor by animateColorAsState(
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    animationSpec = tween(if (reduceMotion) 1 else 220),
+                    label = "segBg_$index"
+                )
+                val fgColor by animateColorAsState(
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = tween(if (reduceMotion) 1 else 200),
+                    label = "segFg_$index"
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(bgColor)
+                        .clickable { onSelect(index) }
+                        .padding(vertical = 9.dp, horizontal = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = fgColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BentoIconBadge(
+    icon: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 42.dp
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        tint.copy(alpha = 0.26f),
+                        tint.copy(alpha = 0.10f)
+                    )
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(size * 0.52f)
+        )
     }
 }
 
@@ -124,25 +227,25 @@ fun PulsingEqualizerBars(
             initialValue = 0.25f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(380, easing = FastOutSlowInEasing),
+                animation = tween(360, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "bar1"
         )
         val h2 by transition.animateFloat(
             initialValue = 0.95f,
-            targetValue = 0.3f,
+            targetValue = 0.28f,
             animationSpec = infiniteRepeatable(
-                animation = tween(460, easing = FastOutSlowInEasing),
+                animation = tween(440, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "bar2"
         )
         val h3 by transition.animateFloat(
-            initialValue = 0.4f,
-            targetValue = 0.9f,
+            initialValue = 0.35f,
+            targetValue = 0.92f,
             animationSpec = infiniteRepeatable(
-                animation = tween(320, easing = FastOutSlowInEasing),
+                animation = tween(300, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "bar3"
@@ -164,7 +267,7 @@ fun PulsingEqualizerBars(
                 modifier = Modifier
                     .width(3.dp)
                     .height((16f * fraction).dp.coerceAtLeast(4.dp))
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(CircleShape)
                     .background(color)
             )
         }
@@ -180,14 +283,14 @@ fun AnimatedLoadingBar(
 ) {
     val animatedProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        animationSpec = tween(200, easing = FastOutSlowInEasing),
         label = "browserProgress"
     )
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
     ) {
         Box(
             modifier = Modifier
@@ -196,7 +299,11 @@ fun AnimatedLoadingBar(
                 .clip(RoundedCornerShape(topEnd = 999.dp, bottomEnd = 999.dp))
                 .background(
                     Brush.horizontalGradient(
-                        listOf(accentColor.copy(alpha = 0.75f), accentColor)
+                        listOf(
+                            accentColor.copy(alpha = 0.65f),
+                            accentColor,
+                            MaterialTheme.colorScheme.secondary
+                        )
                     )
                 )
         )
@@ -211,21 +318,21 @@ fun StatusBadge(
     val (bg, fg) = when (status) {
         CapabilityStatus.STABLE -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
         CapabilityStatus.BETA -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-        CapabilityStatus.EXPERIMENTAL -> Color(0xFF422C10) to Color(0xFFFFD18A)
+        CapabilityStatus.EXPERIMENTAL -> Color(0xFF3B240E) to Color(0xFFFFD18A)
         CapabilityStatus.PERMISSION_REQUIRED -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
         CapabilityStatus.UNAVAILABLE -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(999.dp),
         color = bg
     ) {
         Text(
             text = status.badgeLabel,
             style = MaterialTheme.typography.labelSmall,
             color = fg,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
         )
     }
 }
@@ -236,11 +343,11 @@ fun SectionHeader(
     modifier: Modifier = Modifier
 ) {
     Text(
-        text = title,
-        style = MaterialTheme.typography.labelLarge,
+        text = title.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.SemiBold,
-        modifier = modifier.padding(top = 8.dp, bottom = 4.dp)
+        fontWeight = FontWeight.Bold,
+        modifier = modifier.padding(top = 10.dp, bottom = 4.dp, start = 4.dp)
     )
 }
 
@@ -267,7 +374,7 @@ fun ExplanationRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.SemiBold
                 )
                 if (badge != null) {
                     StatusBadge(status = badge)
@@ -304,26 +411,17 @@ fun EmptyState(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                modifier = Modifier.size(64.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(32.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
+            BentoIconBadge(
+                icon = icon,
+                tint = MaterialTheme.colorScheme.primary,
+                size = 68.dp
+            )
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold
             )
             Text(
                 text = message,
@@ -332,7 +430,10 @@ fun EmptyState(
             )
             if (primaryLabel != null && onPrimaryClick != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onPrimaryClick) { Text(primaryLabel) }
+                    Button(
+                        onClick = onPrimaryClick,
+                        shape = RoundedCornerShape(14.dp)
+                    ) { Text(primaryLabel) }
                     if (secondaryLabel != null && onSecondaryClick != null) {
                         TextButton(onClick = onSecondaryClick) { Text(secondaryLabel) }
                     }
@@ -353,7 +454,7 @@ fun ConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, fontWeight = FontWeight.SemiBold) },
+        title = { Text(title, fontWeight = FontWeight.Bold) },
         text = { Text(message, style = MaterialTheme.typography.bodyMedium) },
         confirmButton = {
             Button(
@@ -383,9 +484,17 @@ fun InfoBanner(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+        border = BorderStroke(
+            1.dp,
+            Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.12f),
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                )
+            )
+        )
     ) {
         Text(
             text = text,
