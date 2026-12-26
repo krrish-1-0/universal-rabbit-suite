@@ -17,8 +17,8 @@ android {
         applicationId = "com.universalbrowser.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "7.0.0"
+        versionCode = 9
+        versionName = "7.1.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")

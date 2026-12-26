@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Monochrome Rabbit silhouette for Android 13+ Themed Icons -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M43.5,48 C39,40 34,28 36,22 C37.8,17 44.5,19 47.5,27 C49.5,33 50.5,41 50,47 Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M64.5,48 C69,40 74,28 72,22 C70.2,17 63.5,19 60.5,27 C58.5,33 57.5,41 58,47 Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M54,41 C68,41 77.5,50.5 77.5,63 C77.5,75.5 67.2,85 54,85 C40.8,85 30.5,75.5 30.5,63 C30.5,50.5 40,41 54,41 Z M45.5,57 A3.2,3.6 0,1 0,45.5 64.2 A3.2,3.6 0,1 0,45.5 57 Z M62.5,57 A3.2,3.6 0,1 0,62.5 64.2 A3.2,3.6 0,1 0,62.5 57 Z" />
+</vector>

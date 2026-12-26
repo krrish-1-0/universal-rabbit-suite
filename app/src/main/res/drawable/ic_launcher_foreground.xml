@@ -1,28 +1,114 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Left ear outer -->
+    <path android:pathData="M43.5,48 C39,40 34,28 36,22 C37.8,17 44.5,19 47.5,27 C49.5,33 50.5,41 50,47 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="48"
+                android:endY="48"
+                android:startX="35"
+                android:startY="19"
+                android:type="linear">
+                <item android:color="#FFFF9F5A" android:offset="0" />
+                <item android:color="#FFE8521A" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Left ear inner -->
     <path
-        android:fillColor="#FFFB542B"
-        android:pathData="M34,20 L45,42 L31,45 L26,26 Z" />
+        android:fillColor="#FFFFD7BE"
+        android:pathData="M44,44 C41.2,38 38.2,30 39.2,26 C40,23.2 43.2,24.5 45,29.5 C46.4,33.5 47,39 46.8,43.5 Z" />
+
+    <!-- Right ear outer -->
+    <path android:pathData="M64.5,48 C69,40 74,28 72,22 C70.2,17 63.5,19 60.5,27 C58.5,33 57.5,41 58,47 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="60"
+                android:endY="48"
+                android:startX="73"
+                android:startY="19"
+                android:type="linear">
+                <item android:color="#FFFFB26B" android:offset="0" />
+                <item android:color="#FFE8521A" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Right ear inner -->
     <path
-        android:fillColor="#FFFF8A3D"
-        android:pathData="M74,20 L82,26 L77,45 L63,42 Z" />
+        android:fillColor="#FFFFD7BE"
+        android:pathData="M64,44 C66.8,38 69.8,30 68.8,26 C68,23.2 64.8,24.5 63,29.5 C61.6,33.5 61,39 61.2,43.5 Z" />
+
+    <!-- Soft drop shadow under head -->
     <path
-        android:fillColor="#FFFB542B"
-        android:pathData="M54,38 L76,45 L83,63 L70,83 L54,91 L38,83 L25,63 L32,45 Z" />
+        android:fillAlpha="0.28"
+        android:fillColor="#FF000000"
+        android:pathData="M54,43 C68.5,43 78,52.5 78,65 C78,77.5 67.5,87 54,87 C40.5,87 30,77.5 30,65 C30,52.5 39.5,43 54,43 Z" />
+
+    <!-- Outer warm-gradient head badge -->
+    <path android:pathData="M54,41 C68,41 77.5,50.5 77.5,63 C77.5,75.5 67.2,85 54,85 C40.8,85 30.5,75.5 30.5,63 C30.5,50.5 40,41 54,41 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="74"
+                android:endY="84"
+                android:startX="34"
+                android:startY="42"
+                android:type="linear">
+                <item android:color="#FFFF9852" android:offset="0" />
+                <item android:color="#FFEA581C" android:offset="0.6" />
+                <item android:color="#FFC23E10" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Clean warm-cream inner face -->
+    <path
+        android:fillColor="#FFFFFBF7"
+        android:pathData="M54,46.5 C64.2,46.5 71.5,53.8 71.5,63.2 C71.5,72.4 63.8,79.5 54,79.5 C44.2,79.5 36.5,72.4 36.5,63.2 C36.5,53.8 43.8,46.5 54,46.5 Z" />
+
+    <!-- Subtle cheek blushes -->
+    <path
+        android:fillAlpha="0.32"
+        android:fillColor="#FFFF8A5C"
+        android:pathData="M41.5,66.5m-3.6,0a3.6,2.2 0,1 1,7.2 0a3.6,2.2 0,1 1,-7.2 0" />
+    <path
+        android:fillAlpha="0.32"
+        android:fillColor="#FFFF8A5C"
+        android:pathData="M66.5,66.5m-3.6,0a3.6,2.2 0,1 1,7.2 0a3.6,2.2 0,1 1,-7.2 0" />
+
+    <!-- Left eye + catchlight -->
+    <path
+        android:fillColor="#FF1A1D24"
+        android:pathData="M45.5,60.5m-3.2,0a3.2,3.6 0,1 1,6.4 0a3.2,3.6 0,1 1,-6.4 0" />
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M54,44 L70,50 L74,62 L65,77 L54,83 L43,77 L34,62 L38,50 Z" />
+        android:pathData="M46.6,59.1m-1.1,0a1.1,1.1 0,1 1,2.2 0a1.1,1.1 0,1 1,-2.2 0" />
+
+    <!-- Right eye + catchlight -->
     <path
-        android:fillColor="#FF151821"
-        android:pathData="M41,58 L47,60 L44,65 Z" />
+        android:fillColor="#FF1A1D24"
+        android:pathData="M62.5,60.5m-3.2,0a3.2,3.6 0,1 1,6.4 0a3.2,3.6 0,1 1,-6.4 0" />
     <path
-        android:fillColor="#FF151821"
-        android:pathData="M67,58 L64,65 L61,60 Z" />
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M63.6,59.1m-1.1,0a1.1,1.1 0,1 1,2.2 0a1.1,1.1 0,1 1,-2.2 0" />
+
+    <!-- Rounded nose -->
     <path
-        android:fillColor="#FFFB542B"
-        android:pathData="M50,69 L58,69 L54,74 Z" />
+        android:fillColor="#FFE8521A"
+        android:pathData="M51.2,66.4 C51.2,65.2 52.4,64.8 54,64.8 C55.6,64.8 56.8,65.2 56.8,66.4 C56.8,67.6 55.2,69.2 54,69.2 C52.8,69.2 51.2,67.6 51.2,66.4 Z" />
+
+    <!-- Gentle smile -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M50.5,71.2 Q54,73.8 57.5,71.2"
+        android:strokeColor="#FF2B2F3A"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.8" />
 </vector>

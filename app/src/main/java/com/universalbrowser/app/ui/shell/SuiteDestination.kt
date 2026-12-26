@@ -19,10 +19,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -43,12 +47,13 @@ import androidx.compose.ui.unit.dp
 
 enum class SuiteDestination(
     val label: String,
-    val icon: ImageVector
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
 ) {
-    BROWSE("Browse", Icons.Default.Public),
-    LIBRARY("Library", Icons.Default.LibraryMusic),
-    APPS("Apps", Icons.Default.Apps),
-    MORE("More", Icons.Default.MoreHoriz)
+    BROWSE("Browse", Icons.Rounded.Explore, Icons.Outlined.Explore),
+    LIBRARY("Library", Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic),
+    APPS("Apps", Icons.Rounded.GridView, Icons.Outlined.GridView),
+    MORE("More", Icons.Rounded.Tune, Icons.Outlined.Tune)
 }
 
 enum class LibrarySegment(val label: String) {
@@ -89,6 +94,7 @@ fun SuiteBottomNavBar(
         ) {
             SuiteDestination.entries.forEach { dest ->
                 val isSelected = selected == dest
+                val iconVector = if (isSelected) dest.selectedIcon else dest.unselectedIcon
                 val scale by animateFloatAsState(
                     targetValue = if (isSelected && !reduceMotion) 1.08f else 1f,
                     animationSpec = spring(
@@ -141,7 +147,7 @@ fun SuiteBottomNavBar(
                                     }
                                 ) {
                                     Icon(
-                                        imageVector = dest.icon,
+                                        imageVector = iconVector,
                                         contentDescription = dest.label,
                                         tint = contentColor,
                                         modifier = Modifier.size(22.dp)
@@ -149,7 +155,7 @@ fun SuiteBottomNavBar(
                                 }
                             } else {
                                 Icon(
-                                    imageVector = dest.icon,
+                                    imageVector = iconVector,
                                     contentDescription = dest.label,
                                     tint = contentColor,
                                     modifier = Modifier.size(22.dp)
