@@ -1,7 +1,7 @@
 {
-    "latest_version":  10,
-    "version_name":  "7.1.1",
-    "apk_url":  "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v7.1.1/UniversalRabbitSuite-v7.1.1-debug.apk",
-    "release_notes":  "Forceful auto-update anywhere in app (cold start, foreground resume, periodic check, non-dismissible progress \u0026 auto-install) + fixed UTF-8 BOM bug in version.json.",
+    "latest_version":  11,
+    "version_name":  "8.0.0",
+    "apk_url":  "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v8.0.0/UniversalRabbitSuite-v8.0.0-debug.apk",
+    "release_notes":  "Rabbit OS v8.0.0: Brand-new Spatial Liquid Glass UI/UX built from scratch — animated multi-orb aurora mesh, Spatial Bento Home Command Center (greeting, live Now Playing mini-bar, Open Tabs carousel, 2x2 suite launcher, quick explore chips), expanding liquid-glass bottom dock, GlassSegmentedControl for Media Studio \u0026 App Spaces, and redesigned Control Center.",
     "force_update":  true
 }

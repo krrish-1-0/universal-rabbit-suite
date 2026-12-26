@@ -241,8 +241,14 @@ fun RabbitVideoScreen(
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
         floatingActionButton = {
-            FloatingActionButton(onClick = { showStreamDialog = true }) {
+            FloatingActionButton(
+                onClick = { showStreamDialog = true },
+                shape = RoundedCornerShape(18.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ) {
                 Icon(Icons.Default.Link, contentDescription = "Open Stream URL")
             }
         }

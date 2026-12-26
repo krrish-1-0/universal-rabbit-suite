@@ -29,14 +29,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -53,60 +53,78 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.universalbrowser.app.ui.designsystem.BentoIconBadge
+import com.universalbrowser.app.ui.theme.BraveShieldGreen
+import com.universalbrowser.app.ui.theme.NeonCyan
+import com.universalbrowser.app.ui.theme.NeonPink
+import com.universalbrowser.app.ui.theme.NeonViolet
 
 object FeatureTourPrefs {
     private const val PREFS_NAME = "rabbit_prefs"
-    private const val KEY_ONBOARDING_V7 = "onboarding_v7_seen"
+    private const val KEY_ONBOARDING_V8 = "onboarding_v8_seen"
 
     fun isCompleted(context: Context): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_ONBOARDING_V7, false)
+            .getBoolean(KEY_ONBOARDING_V8, false)
 
     fun markCompleted(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().putBoolean(KEY_ONBOARDING_V7, true).apply()
+            .edit().putBoolean(KEY_ONBOARDING_V8, true).apply()
     }
 
     fun reset(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().putBoolean(KEY_ONBOARDING_V7, false).apply()
+            .edit().putBoolean(KEY_ONBOARDING_V8, false).apply()
     }
 }
 
 private data class TourStep(
     val title: String,
-    val subtitle: String,
+    val badge: String,
     val description: String,
     val tip: String,
-    val icon: ImageVector
+    val icon: ImageVector,
+    val accent: Color
 )
 
-private val TruthfulOnboardingSteps = listOf(
+private val RabbitOsTourSteps = listOf(
     TourStep(
-        title = "A browser that stays out of the way",
-        subtitle = "Browse",
-        description = "Search or enter an address, manage regular and private tabs, edit your home shortcuts, and access history and bookmarks from one place.",
-        tip = "Tap the shield icon in the address bar to adjust tracking protection and beta ad cleanup.",
-        icon = Icons.Default.Search
+        title = "Spatial Bento Command Center",
+        badge = "BROWSE",
+        description = "Launch searches, jump between open tabs, control your playing music, and check live shield stats right from one clean Home dashboard.",
+        tip = "Tap the glowing Shields pill at the top anytime to toggle ad & tracker blocking.",
+        icon = Icons.Rounded.Explore,
+        accent = NeonCyan
     ),
     TourStep(
-        title = "Your media, one place",
-        subtitle = "Library",
-        description = "Play local music and video, manage downloads, and organize playlists. Media permissions are requested only when you open your library.",
-        tip = "Switch between Browse, Library, Apps, and More at any time using the bottom bar.",
-        icon = Icons.Default.LibraryMusic
+        title = "Offline Music & 4K VLC Cinema",
+        badge = "MEDIA STUDIO",
+        description = "Stream or play local music with equalizer animations, watch 4K videos with swipe brightness/volume gestures & PiP, and catch web downloads.",
+        tip = "Use the floating bottom dock to switch smoothly between Browse, Library, Apps, and Control.",
+        icon = Icons.Rounded.LibraryMusic,
+        accent = NeonPink
     ),
     TourStep(
-        title = "Clear labels for every feature",
-        subtitle = "Honest status",
-        description = "Rabbit labels beta, experimental, and estimated features clearly. Privacy counters stay on this device, and proxy servers are never treated as a VPN.",
-        tip = "You can review feature statuses and permissions anytime under More.",
-        icon = Icons.Default.VerifiedUser
+        title = "Standalone Web Apps & Containers",
+        badge = "APP SPACES",
+        description = "Turn any website into a clean full-screen web app, or run separate accounts side-by-side inside isolated cookie containers.",
+        tip = "Pin your favorite web apps directly to your Android home screen in one tap.",
+        icon = Icons.Rounded.Apps,
+        accent = NeonViolet
+    ),
+    TourStep(
+        title = "Control Center & Auto-Updates",
+        badge = "CONTROL",
+        description = "Toggle Shields and HTTPS-Only instantly, customize your theme and aurora wallpaper, and stay up to date automatically.",
+        tip = "Everything stays on your device—no cloud tracking, no account required.",
+        icon = Icons.Rounded.Shield,
+        accent = BraveShieldGreen
     )
 )
 
@@ -118,7 +136,7 @@ fun FeatureTourOverlay(
     modifier: Modifier = Modifier
 ) {
     var currentStep by remember { mutableIntStateOf(0) }
-    val steps = TruthfulOnboardingSteps
+    val steps = RabbitOsTourSteps
     val totalSteps = steps.size
 
     LaunchedEffect(visible) {
@@ -127,20 +145,20 @@ fun FeatureTourOverlay(
 
     val animatedProgress by animateFloatAsState(
         targetValue = (currentStep + 1).toFloat() / totalSteps,
-        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        animationSpec = tween(240, easing = FastOutSlowInEasing),
         label = "onboardingProgress"
     )
 
     AnimatedVisibility(
         visible = visible,
         modifier = modifier.fillMaxSize(),
-        enter = fadeIn(tween(180)),
+        enter = fadeIn(tween(200)),
         exit = fadeOut(tween(160))
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.56f))
+                .background(Color.Black.copy(alpha = 0.72f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -153,17 +171,27 @@ fun FeatureTourOverlay(
         ) {
             AnimatedVisibility(
                 visible = visible,
-                enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.97f),
-                exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.97f)
+                enter = fadeIn(tween(200)) + scaleIn(tween(220), initialScale = 0.94f),
+                exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.96f)
             ) {
+                val step = steps[currentStep]
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 420.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 6.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                    shadowElevation = 16.dp,
+                    border = BorderStroke(
+                        1.25.dp,
+                        Brush.linearGradient(
+                            listOf(
+                                step.accent.copy(alpha = 0.7f),
+                                Color.White.copy(alpha = 0.16f),
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                            )
+                        )
+                    )
                 ) {
                     Column(
                         modifier = Modifier.padding(22.dp),
@@ -174,11 +202,18 @@ fun FeatureTourOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                text = "Step ${currentStep + 1} of $totalSteps",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = step.accent.copy(alpha = 0.18f)
+                            ) {
+                                Text(
+                                    text = "RABBIT OS • ${currentStep + 1}/$totalSteps",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = step.accent,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
                             if (currentStep < totalSteps - 1) {
                                 TextButton(onClick = onDismiss) {
                                     Text("Skip")
@@ -188,6 +223,8 @@ fun FeatureTourOverlay(
 
                         LinearProgressIndicator(
                             progress = { animatedProgress },
+                            color = step.accent,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(6.dp)
@@ -197,48 +234,44 @@ fun FeatureTourOverlay(
 
                         AnimatedContent(
                             targetState = currentStep,
-                            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
-                            label = "onboardingStep"
-                        ) { stepIndex ->
-                            val step = steps[stepIndex]
+                            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) },
+                            label = "tourStepContent"
+                        ) { index ->
+                            val s = steps[index]
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(52.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = step.icon,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size(26.dp)
-                                    )
+                                    BentoIconBadge(icon = s.icon, tint = s.accent, size = 50.dp)
+                                    Column {
+                                        Text(
+                                            text = s.badge,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = s.accent,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = s.title,
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
                                 }
                                 Text(
-                                    text = step.subtitle,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = step.title,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = step.description,
+                                    text = s.description,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = s.accent.copy(alpha = 0.10f),
+                                    border = BorderStroke(1.dp, s.accent.copy(alpha = 0.25f))
                                 ) {
                                     Text(
-                                        text = step.tip,
+                                        text = s.tip,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(12.dp)
                                     )
                                 }
@@ -250,22 +283,32 @@ fun FeatureTourOverlay(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            TextButton(
-                                onClick = { if (currentStep > 0) currentStep-- },
-                                enabled = currentStep > 0
-                            ) {
-                                Text("Back")
+                            if (currentStep > 0) {
+                                TextButton(onClick = { currentStep-- }) {
+                                    Text("Back")
+                                }
+                            } else {
+                                Spacer(Modifier.width(1.dp))
                             }
-                            val isLast = currentStep == totalSteps - 1
+
                             Button(
+                                shape = RoundedCornerShape(16.dp),
                                 onClick = {
-                                    if (isLast) onFinish() else currentStep++
+                                    if (currentStep < totalSteps - 1) {
+                                        currentStep++
+                                    } else {
+                                        onFinish()
+                                    }
                                 }
                             ) {
-                                Text(if (isLast) "Start browsing" else "Next")
+                                Text(if (currentStep < totalSteps - 1) "Next" else "Get Started")
                                 Spacer(Modifier.width(6.dp))
                                 Icon(
-                                    imageVector = if (isLast) Icons.Default.Check else Icons.AutoMirrored.Filled.ArrowForward,
+                                    imageVector = if (currentStep < totalSteps - 1) {
+                                        Icons.AutoMirrored.Rounded.ArrowForward
+                                    } else {
+                                        Icons.Rounded.Check
+                                    },
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp)
                                 )

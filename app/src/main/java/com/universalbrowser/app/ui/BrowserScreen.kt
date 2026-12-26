@@ -18,7 +18,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import com.universalbrowser.app.core.icons.RealSiteIcon
 import com.universalbrowser.app.ui.designsystem.AnimatedLoadingBar
+import com.universalbrowser.app.ui.designsystem.RabbitPressCard
 import androidx.compose.foundation.background
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.clickable
@@ -826,7 +828,10 @@ fun BrowserScreen(
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { activeSheet = ActiveSheet.NONE },
-            sheetState = sheetState
+            sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            tonalElevation = 8.dp
         ) {
             when (activeSheet) {
                 ActiveSheet.TABS -> TabsSheetContent(
@@ -1565,36 +1570,50 @@ private fun TabsSheetContent(
     onCloseTab: (String) -> Unit,
     onNewTab: (Boolean) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Tabs (${tabs.size})", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Column {
+                Text("Open Tabs", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                Text("${tabs.size} active", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { onNewTab(true) }) { Text("Private") }
-                Button(onClick = { onNewTab(false) }) { Text("New Tab") }
+                FilledTonalButton(onClick = { onNewTab(true) }, shape = RoundedCornerShape(14.dp)) {
+                    Icon(Icons.Default.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Private")
+                }
+                Button(onClick = { onNewTab(false) }, shape = RoundedCornerShape(14.dp)) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("New Tab")
+                }
             }
         }
         val regularTabs = tabs.filterNot { it.isPrivate }
         val privateTabs = tabs.filter { it.isPrivate }
-        LazyColumn(modifier = Modifier.height(320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (privateTabs.isNotEmpty()) {
                 item {
                     Text(
-                        "Private tabs (${privateTabs.size}) — history & cookies clear on close",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        "PRIVATE TABS (${privateTabs.size})",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFA78BFA)
                     )
                 }
                 items(privateTabs, key = { it.id }) { tab ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth().clickable { onSelectTab(tab.id) },
-                        border = if (tab.id == activeTabId) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
+                    RabbitPressCard(
+                        onClick = { onSelectTab(tab.id) },
+                        selected = tab.id == activeTabId,
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.VisibilityOff, "Private tab", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Default.VisibilityOff, "Private tab", modifier = Modifier.size(22.dp), tint = Color(0xFFA78BFA))
+                            Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(tab.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                                Text(UrlUtils.displayHost(tab.url), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(tab.title.ifBlank { "Private Tab" }, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+                                Text(UrlUtils.displayHost(tab.url).ifBlank { "New Private Tab" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             IconButton(onClick = { onCloseTab(tab.id) }) { Icon(Icons.Default.Close, "Close tab") }
                         }
@@ -1604,28 +1623,31 @@ private fun TabsSheetContent(
             if (regularTabs.isNotEmpty()) {
                 item {
                     Text(
-                        "Regular tabs (${regularTabs.size})",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        "REGULAR TABS (${regularTabs.size})",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
             items(regularTabs, key = { it.id }) { tab ->
-                Card(
-                    modifier = Modifier.fillMaxWidth().clickable { onSelectTab(tab.id) },
-                    border = if (tab.id == activeTabId) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
+                RabbitPressCard(
+                    onClick = { onSelectTab(tab.id) },
+                    selected = tab.id == activeTabId,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            if (tab.isPrivate) Icons.Default.VisibilityOff else Icons.Default.Public,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        if (tab.url.startsWith("http")) {
+                            RealSiteIcon(url = tab.url, label = tab.title, size = 34.dp, cornerRadius = 10.dp)
+                        } else {
+                            Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                        }
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(tab.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                            Text(tab.title.ifBlank { "Home" }, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
                             Text(
-                                UrlUtils.displayHost(tab.url),
+                                UrlUtils.displayHost(tab.url).ifBlank { "Rabbit Home" },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1
