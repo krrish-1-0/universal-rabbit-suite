@@ -12,7 +12,8 @@ data class LocalAudioTrack(
     val title: String,
     val artist: String,
     val durationMs: Long,
-    val contentUri: Uri
+    val contentUri: Uri,
+    val album: String = "Unknown Album"
 )
 
 object LocalMusicScanner {
@@ -23,6 +24,7 @@ object LocalMusicScanner {
                 MediaStore.Audio.Media._ID,
                 MediaStore.Audio.Media.TITLE,
                 MediaStore.Audio.Media.ARTIST,
+                MediaStore.Audio.Media.ALBUM,
                 MediaStore.Audio.Media.DURATION,
                 MediaStore.Audio.Media.MIME_TYPE
             )
@@ -37,6 +39,7 @@ object LocalMusicScanner {
                     val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
                     val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
                     val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                    val albumCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM)
                     val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                     while (cursor.moveToNext()) {
                         val id = cursor.getLong(idCol)
@@ -46,12 +49,19 @@ object LocalMusicScanner {
                         val artist = cursor.getString(artistCol)
                             ?.takeIf { it.isNotBlank() && it != "<unknown>" }
                             ?: "Phone Audio"
+                        val album = if (albumCol >= 0) {
+                            cursor.getString(albumCol)
+                                ?.takeIf { it.isNotBlank() && it != "<unknown>" }
+                                ?: "Singles"
+                        } else {
+                            "Singles"
+                        }
                         val durationMs = cursor.getLong(durationCol)
                         val uri = ContentUris.withAppendedId(
                             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                             id
                         )
-                        tracks.add(LocalAudioTrack(id, title, artist, durationMs, uri))
+                        tracks.add(LocalAudioTrack(id, title, artist, durationMs, uri, album))
                     }
                 }
             }
@@ -82,5 +92,29 @@ class MusicPlayCountStore(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "universal_browser_music_counts"
+    }
+}
+
+class MusicFavoritesStore(context: Context) {
+    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun load(): Set<Long> =
+        prefs.getStringSet(KEY_IDS, emptySet())
+            ?.mapNotNull { it.toLongOrNull() }
+            ?.toSet()
+            ?: emptySet()
+
+    fun toggle(trackId: Long): Set<Long> {
+        val current = load().toMutableSet()
+        if (!current.add(trackId)) {
+            current.remove(trackId)
+        }
+        prefs.edit().putStringSet(KEY_IDS, current.map { it.toString() }.toSet()).apply()
+        return current
+    }
+
+    companion object {
+        private const val PREFS_NAME = "universal_browser_music_favorites"
+        private const val KEY_IDS = "favorite_track_ids"
     }
 }

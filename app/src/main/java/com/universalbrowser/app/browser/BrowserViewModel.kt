@@ -35,6 +35,7 @@ import com.universalbrowser.app.data.HistoryStore
 import com.universalbrowser.app.data.InstalledWebApp
 import com.universalbrowser.app.data.LocalAudioTrack
 import com.universalbrowser.app.data.LocalMusicScanner
+import com.universalbrowser.app.data.MusicFavoritesStore
 import com.universalbrowser.app.data.MusicPlayCountStore
 import com.universalbrowser.app.data.PlaylistCsvParser
 import com.universalbrowser.app.data.PlaylistStore
@@ -231,6 +232,12 @@ data class BrowserUiState(
     val localAudioTracks: List<LocalAudioTrack> = emptyList(),
     val currentAudioIndex: Int? = null,
     val isLocalAudioPlaying: Boolean = false,
+    val localAudioPositionMs: Long = 0L,
+    val localAudioDurationMs: Long = 0L,
+    val audioShuffleEnabled: Boolean = false,
+    val audioRepeatMode: Int = 0,
+    val audioPlaybackSpeed: Float = 1.0f,
+    val favoriteAudioIds: Set<Long> = emptySet(),
     val audioTimerTargetMinutes: Int? = null,
     val audioTimerSecondsRemaining: Int? = null,
     val audioPlayCounts: Map<Long, Int> = emptyMap(),
@@ -265,6 +272,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val appearanceStore = AppearanceStore(application)
     private val playlistStore = PlaylistStore(application)
     private val musicCountStore = MusicPlayCountStore(application)
+    private val musicFavoritesStore = MusicFavoritesStore(application)
     private val clonedAppStore = ClonedAppStore(application)
     private val profileStore = ProfileStore(application)
 
@@ -279,12 +287,20 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private var hasLoadedInitialPage = false
     private var sleepTimerJob: Job? = null
     private var audioTimerJob: Job? = null
+    private var audioProgressJob: Job? = null
     private var vpnJob: Job? = null
     private var blockedFlushJob: Job? = null
     private val pendingBlockedHosts = mutableListOf<String>()
     private var localMediaPlayer: MediaPlayer? = null
 
-    private val vlcEngineLazy = lazy { VlcMediaPlayerEngine(app) }
+    private val vlcEngineLazy = lazy {
+        VlcMediaPlayerEngine(
+            context = app,
+            onPlaybackStateChanged = { playing ->
+                _uiState.update { it.copy(vlcIsPlaying = playing, isMediaPlaying = playing || it.isLocalAudioPlaying) }
+            }
+        )
+    }
     val vlcEngine: VlcMediaPlayerEngine get() = vlcEngineLazy.value
 
     val ketchBridge: KetchDownloadBridge by lazy { KetchDownloadBridge(app) }
@@ -311,12 +327,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 autoAddMode = runCatching { playlistStore.getAutoAddMode() }.getOrDefault(true),
                 smartPlaylists = runCatching { playlistStore.loadSmartPlaylists() }.getOrDefault(emptyList()),
                 audioPlayCounts = runCatching { musicCountStore.getAll() }.getOrDefault(emptyMap()),
+                favoriteAudioIds = runCatching { musicFavoritesStore.load() }.getOrDefault(emptySet()),
                 clonedApps = runCatching { clonedAppStore.getAll(activeProfId) }.getOrDefault(emptyList()),
                 profiles = runCatching { profileStore.getAll() }.getOrDefault(emptyList()),
                 activeProfileId = activeProfId
             )
         )
         uiState = _uiState.asStateFlow()
+        MediaSessionBridge.onLocalPlay = { if (!_uiState.value.isLocalAudioPlaying) togglePlayPauseLocalAudio() }
+        MediaSessionBridge.onLocalPause = { if (_uiState.value.isLocalAudioPlaying) togglePlayPauseLocalAudio() }
+        MediaSessionBridge.onLocalNext = { playNextLocalAudio() }
+        MediaSessionBridge.onLocalPrev = { playPrevLocalAudio() }
+        MediaSessionBridge.onLocalStop = { stopLocalAudio() }
 
         val resumed = app.backgroundPlayingSession?.also { app.backgroundPlayingSession = null }
         val activeProfCtx = resolveActiveProfileContextId()
@@ -1336,9 +1358,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun installCurrentPageAsWebApp() {
         val state = _uiState.value
+        installWebApp(state.pageTitle, state.currentUrl)
+    }
+
+    fun installWebApp(name: String, url: String) {
+        val state = _uiState.value
+        val normalized = UrlUtils.toNavigableUrl(url)
         val updated = webAppStore.install(
-            name = state.pageTitle,
-            url = state.currentUrl,
+            name = name.trim().ifBlank { UrlUtils.displayHost(normalized) },
+            url = normalized,
             profileId = state.activeProfileId
         )
         _uiState.update { it.copy(installedWebApps = updated) }
@@ -1989,30 +2017,78 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun playLocalAudio(index: Int) {
         val track = _uiState.value.localAudioTracks.getOrNull(index) ?: return
         runCatching {
+            audioProgressJob?.cancel()
             localMediaPlayer?.release()
+            val speed = _uiState.value.audioPlaybackSpeed
             val mp = MediaPlayer().apply {
                 setDataSource(app, track.contentUri)
                 setOnPreparedListener { player ->
+                    runCatching {
+                        if (speed != 1.0f) {
+                            player.playbackParams = player.playbackParams.setSpeed(speed)
+                        }
+                    }
                     player.start()
                     val counts = musicCountStore.increment(track.id)
+                    val duration = player.duration.toLong().coerceAtLeast(track.durationMs)
+                    MediaSessionBridge.isLocalAudioActive = true
+                    MediaSessionBridge.currentTitle = track.title
+                    MediaSessionBridge.currentArtist = track.artist
+                    MediaSessionBridge.isPlaying = true
+                    MediaPlaybackService.notifyUpdate(app)
                     _uiState.update {
                         it.copy(
                             currentAudioIndex = index,
                             isLocalAudioPlaying = true,
+                            isMediaPlaying = true,
+                            localAudioPositionMs = 0L,
+                            localAudioDurationMs = duration,
                             audioPlayCounts = counts
                         )
                     }
+                    startAudioProgressPolling()
                 }
-                setOnCompletionListener { playNextLocalAudio() }
+                setOnCompletionListener {
+                    val repeat = _uiState.value.audioRepeatMode
+                    if (repeat == 2) {
+                        playLocalAudio(index)
+                    } else {
+                        playNextLocalAudio(fromCompletion = true)
+                    }
+                }
                 setOnErrorListener { player, _, _ ->
                     runCatching { player.reset() }
-                    _uiState.update { it.copy(isLocalAudioPlaying = false) }
+                    audioProgressJob?.cancel()
+                    MediaSessionBridge.isPlaying = false
+                    _uiState.update { it.copy(isLocalAudioPlaying = false, isMediaPlaying = it.vlcIsPlaying) }
                     true
                 }
                 prepareAsync()
             }
             localMediaPlayer = mp
         }
+    }
+
+    private fun startAudioProgressPolling() {
+        audioProgressJob?.cancel()
+        audioProgressJob = viewModelScope.launch {
+            while (true) {
+                delay(400L)
+                val mp = localMediaPlayer ?: break
+                val playing = runCatching { mp.isPlaying }.getOrDefault(false)
+                if (!playing) break
+                val pos = runCatching { mp.currentPosition.toLong() }.getOrDefault(0L)
+                val dur = runCatching { mp.duration.toLong() }.getOrDefault(_uiState.value.localAudioDurationMs)
+                _uiState.update { it.copy(localAudioPositionMs = pos, localAudioDurationMs = dur.coerceAtLeast(1L)) }
+            }
+        }
+    }
+
+    fun seekLocalAudio(positionMs: Long) {
+        val mp = localMediaPlayer ?: return
+        val clamped = positionMs.coerceIn(0L, _uiState.value.localAudioDurationMs.coerceAtLeast(1L))
+        runCatching { mp.seekTo(clamped.toInt()) }
+        _uiState.update { it.copy(localAudioPositionMs = clamped) }
     }
 
     fun togglePlayPauseLocalAudio() {
@@ -2022,30 +2098,98 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
         if (mp.isPlaying) {
             mp.pause()
-            _uiState.update { it.copy(isLocalAudioPlaying = false) }
+            audioProgressJob?.cancel()
+            MediaSessionBridge.isPlaying = false
+            MediaPlaybackService.notifyUpdate(app)
+            _uiState.update { it.copy(isLocalAudioPlaying = false, isMediaPlaying = it.vlcIsPlaying) }
         } else {
             mp.start()
-            _uiState.update { it.copy(isLocalAudioPlaying = true) }
+            MediaSessionBridge.isLocalAudioActive = true
+            MediaSessionBridge.isPlaying = true
+            MediaPlaybackService.notifyUpdate(app)
+            _uiState.update { it.copy(isLocalAudioPlaying = true, isMediaPlaying = true) }
+            startAudioProgressPolling()
         }
     }
 
-    fun playNextLocalAudio() {
+    fun stopLocalAudio() {
+        audioProgressJob?.cancel()
+        runCatching { localMediaPlayer?.stop() }
+        runCatching { localMediaPlayer?.release() }
+        localMediaPlayer = null
+        MediaSessionBridge.isPlaying = false
+        MediaSessionBridge.isLocalAudioActive = false
+        MediaPlaybackService.notifyStop(app)
+        _uiState.update {
+            it.copy(
+                isLocalAudioPlaying = false,
+                isMediaPlaying = it.vlcIsPlaying,
+                localAudioPositionMs = 0L
+            )
+        }
+    }
+
+    fun playNextLocalAudio(fromCompletion: Boolean = false) {
         val tracks = _uiState.value.localAudioTracks
         if (tracks.isEmpty()) return
-        val next = ((_uiState.value.currentAudioIndex ?: -1) + 1) % tracks.size
+        val cur = _uiState.value.currentAudioIndex ?: -1
+        val next = when {
+            _uiState.value.audioShuffleEnabled && tracks.size > 1 -> {
+                var candidate = (tracks.indices).random()
+                if (candidate == cur) candidate = (cur + 1) % tracks.size
+                candidate
+            }
+            cur + 1 < tracks.size -> cur + 1
+            _uiState.value.audioRepeatMode == 1 || !fromCompletion -> 0
+            else -> {
+                stopLocalAudio()
+                return
+            }
+        }
         playLocalAudio(next)
     }
 
     fun playPrevLocalAudio() {
         val tracks = _uiState.value.localAudioTracks
         if (tracks.isEmpty()) return
+        val curPos = _uiState.value.localAudioPositionMs
+        if (curPos > 3_500L && localMediaPlayer != null) {
+            seekLocalAudio(0L)
+            return
+        }
         val cur = _uiState.value.currentAudioIndex ?: 0
         val prev = if (cur <= 0) tracks.lastIndex else cur - 1
         playLocalAudio(prev)
     }
 
+    fun toggleAudioShuffle() {
+        _uiState.update { it.copy(audioShuffleEnabled = !it.audioShuffleEnabled) }
+    }
+
+    fun cycleAudioRepeatMode() {
+        _uiState.update { it.copy(audioRepeatMode = (it.audioRepeatMode + 1) % 3) }
+    }
+
+    fun cycleAudioPlaybackSpeed() {
+        val speeds = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+        val cur = _uiState.value.audioPlaybackSpeed
+        val next = speeds[(speeds.indexOfFirst { it == cur } + 1) % speeds.size]
+        runCatching {
+            localMediaPlayer?.let { mp ->
+                mp.playbackParams = mp.playbackParams.setSpeed(next)
+            }
+        }
+        _uiState.update { it.copy(audioPlaybackSpeed = next) }
+    }
+
+    fun toggleFavoriteAudio(trackId: Long) {
+        val updated = musicFavoritesStore.toggle(trackId)
+        _uiState.update { it.copy(favoriteAudioIds = updated) }
+    }
+
     fun setAudioTickTimer(minutes: Int?) {
         audioTimerJob?.cancel()
+        audioProgressJob?.cancel()
         if (minutes == null || minutes <= 0) {
             _uiState.update { it.copy(audioTimerTargetMinutes = null, audioTimerSecondsRemaining = null) }
             return
@@ -2132,6 +2276,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         super.onCleared()
         sleepTimerJob?.cancel()
         audioTimerJob?.cancel()
+        audioProgressJob?.cancel()
         vpnJob?.cancel()
         blockedFlushJob?.cancel()
         localMediaPlayer?.release()

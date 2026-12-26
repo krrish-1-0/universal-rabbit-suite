@@ -81,7 +81,7 @@ fun RabbitClonerScreen(
     onRemoveClone: (String) -> Unit,
     onRenameClone: (id: String, newName: String) -> Unit,
     onSwitchRunningTab: (String) -> Unit,
-    onOpenSuiteSwitcher: () -> Unit
+    onOpenSuiteSwitcher: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var showPickerDialog by remember { mutableStateOf(false) }
@@ -133,8 +133,10 @@ fun RabbitClonerScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onOpenSuiteSwitcher) {
-                    Icon(Icons.Default.Apps, contentDescription = "Switch Suite App")
+                onOpenSuiteSwitcher?.let { onSwitch ->
+                    IconButton(onClick = onSwitch) {
+                        Icon(Icons.Default.Apps, contentDescription = "Switch Suite App")
+                    }
                 }
             }
 

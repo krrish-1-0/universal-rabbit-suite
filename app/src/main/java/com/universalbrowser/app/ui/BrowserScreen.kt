@@ -6,7 +6,18 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import com.universalbrowser.app.ui.designsystem.AnimatedLoadingBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -333,9 +344,21 @@ fun BrowserScreen(
                         .then(if (inPipMode || uiState.isFullscreenVideo) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
                 ) {
                     val isStandalone = uiState.workspace == ActiveWorkspace.STANDALONE_PWA
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    val navTarget = if (isStandalone) SuiteDestination.BROWSE else activeDestination
+                    AnimatedContent(
+                        targetState = navTarget,
+                        transitionSpec = {
+                            if (uiState.appearanceConfig.reduceMotion) {
+                                fadeIn(tween(1)) togetherWith fadeOut(tween(1))
+                            } else {
+                                fadeIn(tween(210)) togetherWith fadeOut(tween(150))
+                            }
+                        },
+                        label = "suiteDestinationTransition",
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    ) { dest ->
                         when {
-                            isStandalone || activeDestination == SuiteDestination.BROWSE -> {
+                            isStandalone || dest == SuiteDestination.BROWSE -> {
                                 Column(modifier = Modifier.fillMaxSize()) {
                                     if (!inPipMode && !uiState.isFullscreenVideo) {
                                         if (isStandalone) {
@@ -362,11 +385,10 @@ fun BrowserScreen(
                                         }
 
                                         if (uiState.isLoading && !isHome) {
-                                            LinearProgressIndicator(
-                                                progress = { (uiState.progress / 100f).coerceIn(0f, 1f) },
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(2.dp)
+                                            AnimatedLoadingBar(
+                                                progress = (uiState.progress / 100f).coerceIn(0f, 1f),
+                                                accentColor = uiState.appearanceConfig.accentPreset.primary,
+                                                height = 3.dp
                                             )
                                         }
 
@@ -449,7 +471,7 @@ fun BrowserScreen(
                                 }
                             }
 
-                            activeDestination == SuiteDestination.LIBRARY -> {
+                            dest == SuiteDestination.LIBRARY -> {
                                 LibraryRootScreen(
                                     uiState = uiState,
                                     vlcEngine = viewModel.vlcEngine,
@@ -461,6 +483,11 @@ fun BrowserScreen(
                                     onNextTrack = { viewModel.playNextLocalAudio() },
                                     onPrevTrack = { viewModel.playPrevLocalAudio() },
                                     onStartSleepTimer = { viewModel.setAudioTickTimer(if (it <= 0) null else it) },
+                                    onSeekAudio = { viewModel.seekLocalAudio(it) },
+                                    onToggleShuffle = { viewModel.toggleAudioShuffle() },
+                                    onCycleRepeat = { viewModel.cycleAudioRepeatMode() },
+                                    onCycleAudioSpeed = { viewModel.cycleAudioPlaybackSpeed() },
+                                    onToggleFavoriteAudio = { viewModel.toggleFavoriteAudio(it) },
                                     onEnterPipMode = onEnterPip,
                                     downloadsContent = {
                                         DownloadsSheetContent(
@@ -506,12 +533,13 @@ fun BrowserScreen(
                                 )
                             }
 
-                            activeDestination == SuiteDestination.APPS -> {
+                            dest == SuiteDestination.APPS -> {
                                 AppsRootScreen(
                                     uiState = uiState,
                                     selectedSegment = appsSegment,
                                     onSelectSegment = { appsSegment = it },
                                     onInstallCurrentPwa = { viewModel.installCurrentPageAsWebApp() },
+                                    onAddWebApp = { name, url -> viewModel.installWebApp(name, url) },
                                     onOpenWebApp = { viewModel.openWebApp(it) },
                                     onUninstallWebApp = { viewModel.uninstallWebApp(it) },
                                     onCreateContainer = { name, url, separate ->
@@ -531,7 +559,7 @@ fun BrowserScreen(
                                 )
                             }
 
-                            activeDestination == SuiteDestination.MORE -> {
+                            dest == SuiteDestination.MORE -> {
                                 MoreRootScreen(
                                     uiState = uiState,
                                     onOpenProxySheet = { activeSheet = ActiveSheet.PROXY },
@@ -555,6 +583,7 @@ fun BrowserScreen(
                         SuiteBottomNavBar(
                             selected = activeDestination,
                             activeDownloadCount = activeDlCount,
+                            reduceMotion = uiState.appearanceConfig.reduceMotion,
                             onSelect = { dest ->
                                 activeDestination = dest
                                 viewModel.setSuiteApp(SuiteApp.BROWSER)
@@ -892,15 +921,37 @@ fun AuroraBackground(
     modifier: Modifier = Modifier
 ) {
     val baseBg = MaterialTheme.colorScheme.background
-    val brush = remember(wallpaperPreset, accentPreset, isPrivateMode, reduceMotion, baseBg) {
+    val pulseAlpha = if (!reduceMotion) {
+        val transition = rememberInfiniteTransition(label = "auroraPulse")
+        val a by transition.animateFloat(
+            initialValue = 0.06f,
+            targetValue = 0.14f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "auroraAlpha"
+        )
+        a
+    } else {
+        0.04f
+    }
+
+    val brush = remember(wallpaperPreset, accentPreset, isPrivateMode, pulseAlpha, baseBg) {
         when {
-            isPrivateMode -> Brush.verticalGradient(listOf(Color(0xFF211C2E), Color(0xFF14111D)))
+            isPrivateMode -> Brush.verticalGradient(listOf(Color(0xFF241C35), Color(0xFF14111D)))
             wallpaperPreset == WallpaperPreset.MIDNIGHT_OLED -> Brush.verticalGradient(listOf(Color.Black, Color(0xFF0A0A0D)))
-            wallpaperPreset == WallpaperPreset.NEBULA_GLOW -> Brush.verticalGradient(listOf(baseBg, Color(0xFF1E1B4B).copy(alpha = 0.25f)))
+            wallpaperPreset == WallpaperPreset.NEBULA_GLOW -> Brush.verticalGradient(
+                listOf(
+                    Color(0xFF312E81).copy(alpha = pulseAlpha * 2.2f),
+                    baseBg,
+                    Color(0xFF1E1B4B).copy(alpha = pulseAlpha * 1.6f)
+                )
+            )
             wallpaperPreset == WallpaperPreset.MINIMAL_SLATE -> Brush.verticalGradient(listOf(baseBg, baseBg))
             else -> Brush.verticalGradient(
                 listOf(
-                    accentPreset.primary.copy(alpha = if (reduceMotion) 0.04f else 0.09f),
+                    accentPreset.primary.copy(alpha = pulseAlpha),
                     baseBg,
                     baseBg
                 )

@@ -1,5 +1,12 @@
 package com.universalbrowser.app.ui.more
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -55,6 +62,7 @@ import com.universalbrowser.app.core.permissions.PermissionManager
 import com.universalbrowser.app.ui.designsystem.ConfirmDialog
 import com.universalbrowser.app.ui.designsystem.ExplanationRow
 import com.universalbrowser.app.ui.designsystem.InfoBanner
+import com.universalbrowser.app.ui.designsystem.RabbitPressCard
 import com.universalbrowser.app.ui.designsystem.SectionHeader
 import com.universalbrowser.app.ui.designsystem.StatusBadge
 import java.util.Locale
@@ -86,7 +94,21 @@ fun MoreRootScreen(
     var showClearDataConfirm by remember { mutableStateOf(false) }
     var showResetStatsConfirm by remember { mutableStateOf(false) }
 
-    when (subpage) {
+    val reduceMotion = uiState.appearanceConfig.reduceMotion
+    AnimatedContent(
+        targetState = subpage,
+        transitionSpec = {
+            if (reduceMotion) {
+                fadeIn(tween(1)) togetherWith fadeOut(tween(1))
+            } else {
+                val forward = targetState != MoreSubpage.OVERVIEW
+                (fadeIn(tween(200)) + slideInHorizontally(tween(220)) { if (forward) it / 10 else -it / 10 }) togetherWith
+                    (fadeOut(tween(150)) + slideOutHorizontally(tween(180)) { if (forward) -it / 10 else it / 10 })
+            }
+        },
+        label = "moreSubpageTransition"
+    ) { currentSubpage ->
+    when (currentSubpage) {
         MoreSubpage.OVERVIEW -> {
             LazyColumn(
                 modifier = modifier.fillMaxSize(),
@@ -368,6 +390,8 @@ fun MoreRootScreen(
         }
     }
 
+    }
+
     if (showResetStatsConfirm) {
         ConfirmDialog(
             title = "Reset privacy statistics?",
@@ -416,12 +440,9 @@ private fun MoreRowCard(
     subtitle: String,
     onClick: () -> Unit
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+    RabbitPressCard(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
