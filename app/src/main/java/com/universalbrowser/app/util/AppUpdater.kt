@@ -2,24 +2,27 @@ package com.universalbrowser.app.util
 
 import android.app.Activity
 import android.app.DownloadManager
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
-import android.content.IntentFilter
 import android.net.Uri
 import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 object AppUpdater {
     const val UPDATE_REPO = "krrish-1-0/universal-rabbit-suite"
@@ -28,13 +31,25 @@ object AppUpdater {
     private const val RELEASE_API =
         "https://api.github.com/repos/$UPDATE_REPO/releases/latest"
 
+    private var activePollJob: Job? = null
+
     data class Release(
         val versionCode: Int,
         val version: String,
         val notes: String,
         val apkUrl: String?,
         val pageUrl: String,
-        val assetName: String
+        val assetName: String,
+        val forceUpdate: Boolean = true
+    )
+
+    data class DownloadState(
+        val isDownloading: Boolean = false,
+        val progressPercent: Int = 0,
+        val statusText: String = "",
+        val errorMessage: String? = null,
+        val needsInstallPermission: Boolean = false,
+        val readyToInstallUri: Uri? = null
     )
 
     sealed class CheckResult {
@@ -67,17 +82,6 @@ object AppUpdater {
         return 0
     }
 
-    /**
-     * Checks for a newer app release using `version.json` hosted on GitHub.
-     * Expected JSON format:
-     * {
-     *   "latest_version": 9,
-     *   "version_name": "7.0.1",
-     *   "apk_url": "https://github.com/<owner>/<repo>/releases/download/v7.0.1/app.apk",
-     *   "release_notes": "Bug fixes and improvements"
-     * }
-     * Falls back to the GitHub Releases API if `version.json` cannot be reached.
-     */
     suspend fun check(context: Context): CheckResult = withContext(Dispatchers.IO) {
         val fromJson = checkFromVersionJson(context)
         if (fromJson !is CheckResult.Failed) {
@@ -104,7 +108,9 @@ object AppUpdater {
             if (connection.responseCode != 200) {
                 return CheckResult.Failed("version.json returned HTTP ${connection.responseCode}")
             }
-            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val rawBody = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            // Strip UTF-8 BOM if present so org.json.JSONObject never fails
+            val body = rawBody.trimStart('\uFEFF').trim()
             val json = JSONObject(body)
 
             val latestCode = json.optInt("latest_version", -1)
@@ -112,6 +118,7 @@ object AppUpdater {
                 .ifBlank { if (latestCode > 0) "Build $latestCode" else "" }
             val apkUrl = json.optString("apk_url").takeIf { it.isNotBlank() }
             val notes = json.optString("release_notes").ifBlank { json.optString("notes") }
+            val forceUpdate = json.optBoolean("force_update", true)
             val installedCode = currentVersionCode(context)
 
             val isNewer = when {
@@ -137,7 +144,8 @@ object AppUpdater {
                     notes = notes,
                     apkUrl = apkUrl,
                     pageUrl = "https://github.com/$UPDATE_REPO/releases/latest",
-                    assetName = assetName
+                    assetName = assetName,
+                    forceUpdate = forceUpdate
                 )
             )
         } catch (e: Exception) {
@@ -159,8 +167,8 @@ object AppUpdater {
             if (connection.responseCode != 200) {
                 return CheckResult.Failed("Update server returned ${connection.responseCode}")
             }
-            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val json = JSONObject(body)
+            val rawBody = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val json = JSONObject(rawBody.trimStart('\uFEFF').trim())
             val tag = json.optString("tag_name").ifBlank { json.optString("name") }
             val latest = tag.removePrefix("v").removePrefix("V").trim()
             if (latest.isBlank()) {
@@ -190,7 +198,8 @@ object AppUpdater {
                     notes = json.optString("body"),
                     apkUrl = apkUrl,
                     pageUrl = json.optString("html_url"),
-                    assetName = assetName
+                    assetName = assetName,
+                    forceUpdate = true
                 )
             )
         } catch (e: Exception) {
@@ -200,26 +209,45 @@ object AppUpdater {
         }
     }
 
-    fun downloadAndInstall(activity: Activity, release: Release) {
+    fun canInstallPackages(context: Context): Boolean =
+        runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
+
+    fun openInstallPermissionSettings(activity: Activity) {
+        runCatching {
+            activity.startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${activity.packageName}")
+                )
+            )
+        }
+    }
+
+    fun downloadAndInstall(
+        activity: Activity,
+        release: Release,
+        scope: CoroutineScope? = null,
+        onStateChange: ((DownloadState) -> Unit)? = null
+    ) {
         val url = release.apkUrl
         if (url.isNullOrBlank()) {
             openReleasePage(activity, release.pageUrl)
             return
         }
-        if (!activity.packageManager.canRequestPackageInstalls()) {
+        if (!canInstallPackages(activity)) {
+            onStateChange?.invoke(
+                DownloadState(
+                    isDownloading = false,
+                    needsInstallPermission = true,
+                    statusText = "Allow 'Install unknown apps' for Universal Rabbit Suite, then return here."
+                )
+            )
             Toast.makeText(
                 activity,
-                "Allow Universal Rabbit Suite to install unknown apps, then tap Update again",
+                "Allow Universal Rabbit Suite to install updates, then return to app",
                 Toast.LENGTH_LONG
             ).show()
-            runCatching {
-                activity.startActivity(
-                    Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:${activity.packageName}")
-                    )
-                )
-            }
+            openInstallPermissionSettings(activity)
             return
         }
 
@@ -238,8 +266,8 @@ object AppUpdater {
 
         val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val request = DownloadManager.Request(Uri.parse(url))
-            .setTitle("Universal Rabbit Suite ${release.version}")
-            .setDescription("Downloading update…")
+            .setTitle("Universal Rabbit Suite v${release.version}")
+            .setDescription("Downloading required update…")
             .setMimeType("application/vnd.android.package-archive")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(
@@ -251,54 +279,112 @@ object AppUpdater {
             .setAllowedOverRoaming(true)
 
         val downloadId = runCatching { manager.enqueue(request) }.getOrElse { err ->
-            Toast.makeText(activity, "Download failed: ${err.message}", Toast.LENGTH_LONG).show()
+            val msg = "Download failed: ${err.message}"
+            onStateChange?.invoke(DownloadState(isDownloading = false, errorMessage = msg))
+            Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
             return
         }
 
         val appContext = activity.applicationContext
-        Toast.makeText(
-            activity,
-            "Downloading update ${release.version}… check notifications for progress",
-            Toast.LENGTH_LONG
-        ).show()
+        onStateChange?.invoke(
+            DownloadState(
+                isDownloading = true,
+                progressPercent = 0,
+                statusText = "Starting download…"
+            )
+        )
 
-        ContextCompat.registerReceiver(
-            appContext,
-            object : BroadcastReceiver() {
-                override fun onReceive(context: Context, intent: Intent) {
-                    if (intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) != downloadId) return
-                    runCatching { appContext.unregisterReceiver(this) }
+        activePollJob?.cancel()
+        val pollScope = scope ?: CoroutineScope(Dispatchers.IO)
+        activePollJob = pollScope.launch(Dispatchers.IO) {
+            while (isActive) {
+                val query = DownloadManager.Query().setFilterById(downloadId)
+                var done = false
+                runCatching {
+                    manager.query(query)?.use { cursor ->
+                        if (!cursor.moveToFirst()) {
+                            done = true
+                            withContext(Dispatchers.Main) {
+                                onStateChange?.invoke(
+                                    DownloadState(
+                                        isDownloading = false,
+                                        errorMessage = "Download was canceled."
+                                    )
+                                )
+                            }
+                            return@use
+                        }
+                        val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                        val bytesSoFar = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                        val totalBytes = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                        val pct = if (totalBytes > 0L) ((bytesSoFar * 100L) / totalBytes).toInt().coerceIn(0, 100) else 0
+                        val dlMb = bytesSoFar / (1024.0 * 1024.0)
+                        val totMb = totalBytes / (1024.0 * 1024.0)
 
-                    val query = DownloadManager.Query().setFilterById(downloadId)
-                    val succeeded = runCatching {
-                        manager.query(query)?.use { cursor ->
-                            cursor.moveToFirst() &&
-                                cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) ==
-                                DownloadManager.STATUS_SUCCESSFUL
-                        } ?: false
-                    }.getOrDefault(false)
+                        when (status) {
+                            DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> {
+                                val text = if (totalBytes > 0L) {
+                                    String.format(Locale.US, "Downloading… %d%% (%.1f / %.1f MB)", pct, dlMb, totMb)
+                                } else {
+                                    "Connecting to GitHub…"
+                                }
+                                withContext(Dispatchers.Main) {
+                                    onStateChange?.invoke(
+                                        DownloadState(
+                                            isDownloading = true,
+                                            progressPercent = pct,
+                                            statusText = text
+                                        )
+                                    )
+                                }
+                            }
+                            DownloadManager.STATUS_SUCCESSFUL -> {
+                                done = true
+                                val apkUri = if (targetFile.exists() && targetFile.length() > 0L) {
+                                    runCatching { fileProviderUri(appContext, targetFile) }.getOrNull()
+                                } else {
+                                    null
+                                } ?: runCatching { manager.getUriForDownloadedFile(downloadId) }.getOrNull()
 
-                    if (!succeeded) {
-                        Toast.makeText(appContext, "Update download failed", Toast.LENGTH_LONG).show()
-                        return
-                    }
-
-                    val apkUri = if (targetFile.exists() && targetFile.length() > 0L) {
-                        runCatching { fileProviderUri(appContext, targetFile) }.getOrNull()
-                    } else {
-                        null
-                    } ?: runCatching { manager.getUriForDownloadedFile(downloadId) }.getOrNull()
-
-                    if (apkUri != null) {
-                        installApk(appContext, apkUri)
-                    } else {
-                        Toast.makeText(appContext, "Could not open downloaded APK", Toast.LENGTH_LONG).show()
+                                withContext(Dispatchers.Main) {
+                                    if (apkUri != null) {
+                                        onStateChange?.invoke(
+                                            DownloadState(
+                                                isDownloading = false,
+                                                progressPercent = 100,
+                                                statusText = "Download complete. Launching installer…",
+                                                readyToInstallUri = apkUri
+                                            )
+                                        )
+                                        installApk(appContext, apkUri)
+                                    } else {
+                                        onStateChange?.invoke(
+                                            DownloadState(
+                                                isDownloading = false,
+                                                errorMessage = "Could not open downloaded APK file."
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                            DownloadManager.STATUS_FAILED -> {
+                                done = true
+                                withContext(Dispatchers.Main) {
+                                    onStateChange?.invoke(
+                                        DownloadState(
+                                            isDownloading = false,
+                                            errorMessage = "Download failed. Check your connection and retry."
+                                        )
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-            },
-            IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-            ContextCompat.RECEIVER_EXPORTED
-        )
+                if (done) break
+                delay(400L)
+            }
+        }
     }
 
     fun openReleasePage(activity: Activity, pageUrl: String) {
@@ -310,7 +396,7 @@ object AppUpdater {
         }
     }
 
-    private fun installApk(context: Context, uri: Uri) {
+    fun installApk(context: Context, uri: Uri) {
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -318,7 +404,7 @@ object AppUpdater {
         runCatching { context.startActivity(intent) }.onFailure {
             Toast.makeText(
                 context,
-                "Allow Universal Rabbit Suite to install unknown apps, then tap Update again",
+                "Allow Universal Rabbit Suite to install unknown apps, then tap Install again",
                 Toast.LENGTH_LONG
             ).show()
         }

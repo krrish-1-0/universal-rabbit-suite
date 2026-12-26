@@ -26,11 +26,14 @@ $VersionJson = [ordered]@{
     version_name   = $VersionName
     apk_url        = $ApkUrl
     release_notes  = $Notes
+    force_update   = $true
 } | ConvertTo-Json -Depth 4
 
-$VersionJson | Set-Content -Path "version.json" -Encoding UTF8
+# Write UTF-8 WITHOUT BOM so Android org.json.JSONObject parses it cleanly
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText((Join-Path (Get-Location) "version.json"), $VersionJson, $utf8NoBom)
 
-Write-Host "Updated version.json:"
+Write-Host "Updated version.json (UTF-8 no BOM):"
 Get-Content "version.json"
 
 git add version.json
@@ -38,4 +41,4 @@ git commit -m "chore: update version.json to $Tag (build $VersionCode)"
 git push origin main
 
 Remove-Item -Path $TempApk -Force -ErrorAction SilentlyContinue
-Write-Host "Done! Installed apps will prompt users to update to $Tag (build $VersionCode)."
+Write-Host "Done! Installed apps will forcefully prompt users to update to $Tag (build $VersionCode)."

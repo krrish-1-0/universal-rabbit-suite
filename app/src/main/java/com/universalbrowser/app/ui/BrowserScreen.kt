@@ -103,7 +103,13 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -210,7 +216,21 @@ fun BrowserScreen(
     var addressInput by remember { mutableStateOf("") }
     var showTour by remember { mutableStateOf(!FeatureTourPrefs.isCompleted(context)) }
     var pendingWgConf by remember { mutableStateOf<String?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
     var availableUpdate by remember { mutableStateOf<AppUpdater.Release?>(null) }
+    var updateDownloadState by remember { mutableStateOf(AppUpdater.DownloadState()) }
+    var autoStartedVersionCode by remember { mutableStateOf<Int?>(null) }
+
+    val startForceDownload: (AppUpdater.Release) -> Unit = { rel ->
+        val act = with(AppUpdater) { context.findActivity() }
+        if (act != null) {
+            AppUpdater.downloadAndInstall(act, rel, scope) { state ->
+                updateDownloadState = state
+            }
+        } else {
+            Toast.makeText(context, "Unable to launch updater", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val triggerManualUpdateCheck: () -> Unit = {
         scope.launch {
@@ -229,10 +249,53 @@ fun BrowserScreen(
         }
     }
 
+    // Immediate check on launch + periodic background check every 5 minutes anywhere in the app
     LaunchedEffect(Unit) {
-        when (val res = AppUpdater.check(context)) {
-            is AppUpdater.CheckResult.Available -> availableUpdate = res.release
-            else -> Unit
+        while (true) {
+            if (availableUpdate == null) {
+                when (val res = AppUpdater.check(context)) {
+                    is AppUpdater.CheckResult.Available -> availableUpdate = res.release
+                    else -> Unit
+                }
+            }
+            delay(5 * 60_000L)
+        }
+    }
+
+    // Re-check every time app returns to foreground, and auto-resume download after permission grant
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val currentRel = availableUpdate
+                if (currentRel != null && updateDownloadState.needsInstallPermission && AppUpdater.canInstallPackages(context)) {
+                    startForceDownload(currentRel)
+                } else if (currentRel == null) {
+                    scope.launch {
+                        when (val res = AppUpdater.check(context)) {
+                            is AppUpdater.CheckResult.Available -> availableUpdate = res.release
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Automatically kick off forced download as soon as an update is detected
+    LaunchedEffect(availableUpdate?.versionCode) {
+        val rel = availableUpdate ?: return@LaunchedEffect
+        if (rel.forceUpdate && autoStartedVersionCode != rel.versionCode) {
+            autoStartedVersionCode = rel.versionCode
+            if (AppUpdater.canInstallPackages(context)) {
+                startForceDownload(rel)
+            } else {
+                updateDownloadState = AppUpdater.DownloadState(
+                    needsInstallPermission = true,
+                    statusText = "Allow 'Install unknown apps' once so Universal Rabbit Suite can auto-install updates."
+                )
+            }
         }
     }
 
@@ -599,10 +662,18 @@ fun BrowserScreen(
             PendingBrowserDialog(dialog = dialog)
         }
 
-        // GitHub Releases / version.json in-app update dialog
+        // Forceful in-app auto-update dialog (non-dismissible when forceUpdate = true)
         availableUpdate?.let { release ->
             AlertDialog(
-                onDismissRequest = { availableUpdate = null },
+                onDismissRequest = {
+                    if (!release.forceUpdate && !updateDownloadState.isDownloading) {
+                        availableUpdate = null
+                    }
+                },
+                properties = DialogProperties(
+                    dismissOnBackPress = !release.forceUpdate,
+                    dismissOnClickOutside = !release.forceUpdate
+                ),
                 icon = {
                     Icon(
                         imageVector = Icons.Default.SystemUpdate,
@@ -610,11 +681,17 @@ fun BrowserScreen(
                         tint = MaterialTheme.colorScheme.primary
                     )
                 },
-                title = { Text("Update Available") },
+                title = {
+                    Text(if (release.forceUpdate) "Update Required" else "Update Available")
+                },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            "A new version of Universal Rabbit Suite is ready to install.",
+                            if (release.forceUpdate) {
+                                "A new version of Universal Rabbit Suite is required and will install automatically."
+                            } else {
+                                "A new version of Universal Rabbit Suite is ready to install."
+                            },
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
@@ -629,26 +706,87 @@ fun BrowserScreen(
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
+                        if (updateDownloadState.isDownloading) {
+                            LinearProgressIndicator(
+                                progress = { updateDownloadState.progressPercent / 100f },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                updateDownloadState.statusText.ifBlank { "Downloading update…" },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else if (updateDownloadState.readyToInstallUri != null) {
+                            LinearProgressIndicator(
+                                progress = { 1f },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                updateDownloadState.statusText.ifBlank { "Download complete. Tap Install Now." },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else if (updateDownloadState.errorMessage != null) {
+                            Text(
+                                updateDownloadState.errorMessage ?: "Download failed",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        } else if (updateDownloadState.needsInstallPermission) {
+                            Text(
+                                updateDownloadState.statusText,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.tertiary
+                            )
+                        }
                     }
                 },
                 confirmButton = {
-                    Button(
-                        onClick = {
-                            val act = with(AppUpdater) { context.findActivity() }
-                            if (act != null) {
-                                AppUpdater.downloadAndInstall(act, release)
-                            } else {
-                                Toast.makeText(context, "Unable to launch updater", Toast.LENGTH_SHORT).show()
+                    val readyUri = updateDownloadState.readyToInstallUri
+                    when {
+                        readyUri != null -> {
+                            Button(onClick = { AppUpdater.installApk(context, readyUri) }) {
+                                Text("Install Now")
                             }
-                            availableUpdate = null
                         }
-                    ) {
-                        Text("Update Now")
+                        updateDownloadState.isDownloading -> {
+                            Button(onClick = {}, enabled = false) {
+                                Text("Downloading ${updateDownloadState.progressPercent}%")
+                            }
+                        }
+                        updateDownloadState.needsInstallPermission -> {
+                            Button(onClick = { startForceDownload(release) }) {
+                                Text("Allow & Install")
+                            }
+                        }
+                        updateDownloadState.errorMessage != null -> {
+                            Button(onClick = { startForceDownload(release) }) {
+                                Text("Retry Update")
+                            }
+                        }
+                        else -> {
+                            Button(onClick = { startForceDownload(release) }) {
+                                Text("Update Now")
+                            }
+                        }
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { availableUpdate = null }) {
-                        Text("Later")
+                    if (!release.forceUpdate && !updateDownloadState.isDownloading) {
+                        TextButton(onClick = { availableUpdate = null }) {
+                            Text("Later")
+                        }
+                    } else {
+                        TextButton(
+                            onClick = {
+                                val act = with(AppUpdater) { context.findActivity() }
+                                if (act != null) {
+                                    AppUpdater.openReleasePage(act, release.apkUrl ?: release.pageUrl)
+                                }
+                            }
+                        ) {
+                            Text("Open Download")
+                        }
                     }
                 }
             )
