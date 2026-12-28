@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,11 +55,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.universalbrowser.app.BuildConfig
 import com.universalbrowser.app.browser.BrowserUiState
 import com.universalbrowser.app.core.capability.CapabilityRegistry
@@ -71,9 +74,11 @@ import com.universalbrowser.app.ui.designsystem.InfoBanner
 import com.universalbrowser.app.ui.designsystem.RabbitPressCard
 import com.universalbrowser.app.ui.designsystem.SectionHeader
 import com.universalbrowser.app.ui.designsystem.StatusBadge
+import com.universalbrowser.app.ui.designsystem.StatusLedDot
 import com.universalbrowser.app.ui.theme.BraveShieldGreen
 import com.universalbrowser.app.ui.theme.NeonCyan
 import com.universalbrowser.app.ui.theme.NeonViolet
+import com.universalbrowser.app.ui.theme.ObsidianGlassBorderBrush
 import java.util.Locale
 
 private enum class MoreSubpage {
@@ -105,6 +110,11 @@ fun MoreRootScreen(
 
     val reduceMotion = uiState.appearanceConfig.reduceMotion
     val primary = MaterialTheme.colorScheme.primary
+    val shortVersion = remember {
+        val base = BuildConfig.VERSION_NAME.substringBefore('-')
+        val parts = base.split('.')
+        if (parts.size >= 2) "v${parts[0]}.${parts[1]}" else "v$base"
+    }
 
     AnimatedContent(
         targetState = subpage,
@@ -123,7 +133,7 @@ fun MoreRootScreen(
             MoreSubpage.OVERVIEW -> {
                 LazyColumn(
                     modifier = modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item {
@@ -132,42 +142,36 @@ fun MoreRootScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column {
-                                Text(
-                                    text = "Control Center",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Text(
-                                    text = "Shields, network, theme & live updates",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Text(
+                                text = "Control Center",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold
+                            )
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = primary.copy(alpha = 0.16f)
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, ObsidianGlassBorderBrush())
                             ) {
                                 Text(
-                                    text = "v${BuildConfig.VERSION_NAME}",
+                                    text = shortVersion,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = primary,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                                 )
                             }
                         }
                     }
 
-                    // 2-Column Instant Toggle Bento Row (Shields & HTTPS-Only)
+                    // 2-Column Flagship Quick-Toggle Bento Row (Shields & HTTPS-Only with glowing LEDs)
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             ControlToggleTile(
                                 title = "Shields",
-                                status = if (uiState.shieldEnabled) "Active" else "Off",
+                                status = if (uiState.shieldEnabled) "ACTIVE" else "OFF",
                                 icon = Icons.Rounded.Shield,
                                 active = uiState.shieldEnabled,
                                 accent = BraveShieldGreen,
@@ -177,7 +181,7 @@ fun MoreRootScreen(
                             )
                             ControlToggleTile(
                                 title = "HTTPS-Only",
-                                status = if (uiState.httpsOnlyEnabled) "Enforced" else "Off",
+                                status = if (uiState.httpsOnlyEnabled) "ENFORCED" else "OFF",
                                 icon = Icons.Rounded.Lock,
                                 active = uiState.httpsOnlyEnabled,
                                 accent = NeonCyan,
@@ -188,98 +192,35 @@ fun MoreRootScreen(
                         }
                     }
 
-                    // Prominent Auto-Update Banner
+                    // Unified Flagship Settings Stack
                     item {
-                        RabbitPressCard(
-                            onClick = onCheckUpdates,
+                        MoreRowCard(
+                            icon = Icons.Rounded.SystemUpdate,
+                            tint = primary,
+                            title = "Check for Updates",
+                            subtitle = "Installed: v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
                             reduceMotion = reduceMotion,
-                            selected = true,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            listOf(
-                                                primary.copy(alpha = 0.22f),
-                                                NeonViolet.copy(alpha = 0.14f)
-                                            )
-                                        )
-                                    )
-                                    .padding(14.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    BentoIconBadge(icon = Icons.Rounded.SystemUpdate, tint = primary, size = 42.dp)
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Check for Updates",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = "Installed: v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}) • Force-update enabled",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = primary
-                                    )
-                                }
-                            }
-                        }
+                            onClick = onCheckUpdates
+                        )
                     }
 
-                    // Network & Proxy Glass Card
                     item {
                         val proxySummary = if (uiState.proxyConfig.enabled && uiState.proxyConfig.host.isNotBlank()) {
-                            "Proxy on • ${uiState.proxyConfig.normalizedType().uppercase(Locale.ROOT)} ${uiState.proxyConfig.host}:${uiState.proxyConfig.port}"
+                            "Proxy on • ${uiState.proxyConfig.normalizedType().uppercase(Locale.ROOT)}"
                         } else {
                             "Proxy off"
                         }
-                        val wgSummary = if (uiState.wireGuardStatus.isUp) "WireGuard tunnel active" else "WireGuard off"
-                        RabbitPressCard(
-                            onClick = onOpenProxySheet,
+                        val wgSummary = if (uiState.wireGuardStatus.isUp) "WireGuard on" else "WireGuard off"
+                        MoreRowCard(
+                            icon = Icons.Rounded.VpnKey,
+                            tint = NeonViolet,
+                            title = "Network & Proxy",
+                            subtitle = "$proxySummary • $wgSummary",
                             reduceMotion = reduceMotion,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        BentoIconBadge(icon = Icons.Rounded.VpnKey, tint = NeonViolet, size = 36.dp)
-                                        Text("Network & Proxy", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    }
-                                    StatusBadge(CapabilityStatus.EXPERIMENTAL)
-                                }
-                                Text(
-                                    text = "$proxySummary  •  $wgSummary",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
+                            onClick = onOpenProxySheet
+                        )
                     }
 
-                    item { SectionHeader("Workspace & Personalization") }
                     item {
                         MoreRowCard(
                             icon = Icons.Rounded.Palette,
@@ -290,6 +231,7 @@ fun MoreRootScreen(
                             onClick = onOpenAppearanceSheet
                         )
                     }
+
                     item {
                         MoreRowCard(
                             icon = Icons.Rounded.NoteAlt,
@@ -300,6 +242,7 @@ fun MoreRootScreen(
                             onClick = onOpenQuickNotes
                         )
                     }
+
                     item {
                         MoreRowCard(
                             icon = Icons.Rounded.Search,
@@ -554,36 +497,66 @@ private fun ControlToggleTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     RabbitPressCard(
         onClick = onClick,
         reduceMotion = reduceMotion,
         selected = active,
+        accentBorderColor = if (active) accent else null,
+        shape = RoundedCornerShape(22.dp),
         modifier = modifier
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                .background(
+                    if (active && isDark) {
+                        Brush.verticalGradient(
+                            listOf(
+                                accent.copy(alpha = 0.14f),
+                                Color.Transparent
+                            )
+                        )
+                    } else {
+                        Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+                    }
+                )
+                .padding(14.dp)
         ) {
-            BentoIconBadge(
-                icon = icon,
-                tint = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                size = 38.dp
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-                Text(
-                    text = status,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    BentoIconBadge(
+                        icon = icon,
+                        tint = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        size = 40.dp
+                    )
+                    StatusLedDot(
+                        color = accent,
+                        active = active,
+                        size = 6.5.dp
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = status,
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.7.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -614,12 +587,13 @@ private fun MoreRowCard(
     RabbitPressCard(
         onClick = onClick,
         reduceMotion = reduceMotion,
+        shape = RoundedCornerShape(18.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -628,7 +602,9 @@ private fun MoreRowCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle,
@@ -641,7 +617,8 @@ private fun MoreRowCard(
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.size(20.dp)
             )
         }
     }

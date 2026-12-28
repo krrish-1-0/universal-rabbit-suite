@@ -1,6 +1,13 @@
 package com.universalbrowser.app.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,18 +33,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -58,32 +60,40 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.universalbrowser.app.R
 import com.universalbrowser.app.browser.BrowserUiState
 import com.universalbrowser.app.core.icons.RealSiteIcon
 import com.universalbrowser.app.data.SpeedDialStore
-import com.universalbrowser.app.ui.designsystem.BentoIconBadge
 import com.universalbrowser.app.ui.designsystem.PulsingEqualizerBars
 import com.universalbrowser.app.ui.designsystem.RabbitPressCard
+import com.universalbrowser.app.ui.theme.BraveOrange
 import com.universalbrowser.app.ui.theme.BravePurple
 import com.universalbrowser.app.ui.theme.BraveShieldGreen
+import com.universalbrowser.app.ui.theme.CarrotEmberDeep
 import com.universalbrowser.app.ui.theme.NeonCyan
-import com.universalbrowser.app.ui.theme.NeonPink
 import com.universalbrowser.app.ui.theme.NeonViolet
+import com.universalbrowser.app.ui.theme.ObsidianGlassBorderBrush
 import com.universalbrowser.app.ui.theme.RabbitShapes
 import com.universalbrowser.app.ui.theme.TabularNumbers
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 private val QuickExploreChips = listOf(
@@ -122,7 +132,7 @@ fun RabbitHomeDashboard(
     val hasQuery = homeQuery.isNotBlank()
     val reduceMotion = uiState.appearanceConfig.reduceMotion
     val primary = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     val greeting = remember(uiState.isPrivateMode) {
         if (uiState.isPrivateMode) {
@@ -133,12 +143,9 @@ fun RabbitHomeDashboard(
                 in 5..11 -> "Good Morning"
                 in 12..16 -> "Good Afternoon"
                 in 17..21 -> "Good Evening"
-                else -> "Night Owl Mode"
+                else -> "Good Evening"
             }
         }
-    }
-    val dateBadge = remember {
-        SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date())
     }
 
     val currentAudioTrack = uiState.currentAudioIndex?.let { uiState.localAudioTracks.getOrNull(it) }
@@ -150,9 +157,11 @@ fun RabbitHomeDashboard(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Spatial OS Hero Header
+        // 1. Flagship Greeting Row (Rabbit Emblem + Greeting + Subtle Quick Orbs)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -163,13 +172,19 @@ fun RabbitHomeDashboard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .size(40.dp)
+                        .shadow(
+                            elevation = 10.dp,
+                            shape = RoundedCornerShape(13.dp),
+                            ambientColor = (if (uiState.isPrivateMode) BravePurple else primary).copy(alpha = 0.45f),
+                            spotColor = (if (uiState.isPrivateMode) BravePurple else primary).copy(alpha = 0.50f)
+                        )
+                        .clip(RoundedCornerShape(13.dp))
                         .background(
                             Brush.linearGradient(
                                 listOf(
-                                    (if (uiState.isPrivateMode) BravePurple else primary).copy(alpha = 0.28f),
-                                    secondary.copy(alpha = 0.16f)
+                                    (if (uiState.isPrivateMode) BravePurple else primary).copy(alpha = 0.90f),
+                                    (if (uiState.isPrivateMode) Color(0xFF5B21B6) else CarrotEmberDeep).copy(alpha = 0.95f)
                                 )
                             )
                         ),
@@ -178,45 +193,25 @@ fun RabbitHomeDashboard(
                     Image(
                         painter = painterResource(R.drawable.ic_rabbit_mascot),
                         contentDescription = "Universal Rabbit",
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(28.dp)
                     )
                 }
                 Column {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = greeting,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = (if (uiState.isPrivateMode) BravePurple else primary).copy(alpha = 0.16f)
-                        ) {
-                            Text(
-                                text = if (uiState.isPrivateMode) "INCOGNITO" else dateBadge,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (uiState.isPrivateMode) BravePurple else primary,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
                     Text(
-                        text = if (uiState.isPrivateMode) {
-                            "Zero history • Zero cookies on close"
-                        } else {
-                            "Rabbit OS • Private Browser & Media Suite"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = greeting,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (uiState.isPrivateMode) {
+                        Text(
+                            text = "Zero history • Zero cookies on close",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BravePurple,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 
@@ -224,151 +219,246 @@ fun RabbitHomeDashboard(
                 HeaderOrbAction(
                     icon = Icons.Rounded.VisibilityOff,
                     contentDescription = "New Private Tab",
-                    tint = BravePurple,
+                    tint = if (uiState.isPrivateMode) BravePurple else MaterialTheme.colorScheme.onSurfaceVariant,
                     onClick = onNewPrivateTab
                 )
                 HeaderOrbAction(
                     icon = Icons.Rounded.Palette,
                     contentDescription = "Theme Studio",
-                    tint = primary,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     onClick = onOpenAppearance
                 )
             }
         }
 
-        // 2. Glowing Omni-Command Search Capsule
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RabbitShapes.field,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                shadowElevation = 8.dp,
-                border = BorderStroke(
-                    1.25.dp,
-                    Brush.linearGradient(
-                        listOf(
-                            (if (uiState.isPrivateMode) BravePurple else primary).copy(alpha = 0.65f),
-                            secondary.copy(alpha = 0.35f),
-                            Color.White.copy(alpha = 0.14f)
-                        )
-                    )
+        // 2. Flagship Obsidian Omni-Search Capsule
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RabbitShapes.field,
+            color = if (isDark) Color(0xCC18181D) else MaterialTheme.colorScheme.surface,
+            shadowElevation = 8.dp,
+            border = BorderStroke(
+                1.dp,
+                if (isDark) ObsidianGlassBorderBrush(
+                    tint = if (uiState.isPrivateMode) BravePurple else null,
+                    strong = false
+                ) else Brush.verticalGradient(
+                    listOf(MaterialTheme.colorScheme.outlineVariant, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = RabbitShapes.pill,
-                        color = (if (uiState.isPrivateMode) BravePurple else primary).copy(alpha = 0.18f),
-                        modifier = Modifier.clickable(onClick = onOpenSearchEnginePicker)
-                    ) {
-                        Text(
-                            text = uiState.searchEngine.displayName.substringBefore(' '),
-                            color = if (uiState.isPrivateMode) BravePurple else primary,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-                        )
-                    }
-                    TextField(
-                        value = homeQuery,
-                        onValueChange = { homeQuery = it },
-                        placeholder = {
-                            Text(
-                                if (uiState.isPrivateMode) "Search privately or paste URL…" else "Ask, search, or enter any URL…",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent
-                        ),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(
-                            onGo = {
-                                if (hasQuery) {
-                                    onSearchOrUrl(homeQuery.trim())
-                                    homeQuery = ""
-                                }
-                            }
-                        )
-                    )
-                    Surface(
-                        shape = CircleShape,
-                        color = if (hasQuery) primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clickable {
-                                if (hasQuery) {
-                                    onSearchOrUrl(homeQuery.trim())
-                                    homeQuery = ""
-                                }
-                            }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (hasQuery) Icons.AutoMirrored.Rounded.ArrowForward else Icons.Rounded.Search,
-                                contentDescription = "Go",
-                                tint = if (hasQuery) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Quick explore pills
+            )
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(start = 10.dp, end = 6.dp, top = 3.dp, bottom = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                QuickExploreChips.forEach { (label, url) ->
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                        modifier = Modifier.clickable { onSearchOrUrl(url) }
-                    ) {
+                Surface(
+                    shape = RabbitShapes.pill,
+                    color = (if (uiState.isPrivateMode) BravePurple else primary).copy(alpha = 0.14f),
+                    modifier = Modifier.clickable(onClick = onOpenSearchEnginePicker)
+                ) {
+                    Text(
+                        text = uiState.searchEngine.displayName.substringBefore(' '),
+                        color = if (uiState.isPrivateMode) BravePurple else primary,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                    )
+                }
+                TextField(
+                    value = homeQuery,
+                    onValueChange = { homeQuery = it },
+                    placeholder = {
                         Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            if (uiState.isPrivateMode) "Search privately or enter URL" else "Ask, search, or enter URL",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(
+                        onGo = {
+                            if (hasQuery) {
+                                onSearchOrUrl(homeQuery.trim())
+                                homeQuery = ""
+                            }
+                        }
+                    )
+                )
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .shadow(
+                            elevation = 8.dp,
+                            shape = CircleShape,
+                            ambientColor = (if (uiState.isPrivateMode) BravePurple else primary).copy(alpha = 0.55f),
+                            spotColor = (if (uiState.isPrivateMode) BravePurple else primary).copy(alpha = 0.65f)
+                        )
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    if (uiState.isPrivateMode) BravePurple else primary,
+                                    if (uiState.isPrivateMode) Color(0xFF6D28D9) else CarrotEmberDeep
+                                )
+                            )
+                        )
+                        .clickable {
+                            if (hasQuery) {
+                                onSearchOrUrl(homeQuery.trim())
+                                homeQuery = ""
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (hasQuery) Icons.AutoMirrored.Rounded.ArrowForward else Icons.Rounded.Search,
+                        contentDescription = "Search or Go",
+                        tint = Color(0xFF140904),
+                        modifier = Modifier.size(19.dp)
+                    )
                 }
             }
         }
 
-        // 3. Live Now Playing Mini-Bar (when music is active/loaded)
-        if (currentAudioTrack != null) {
+        // 3. 2x2 Flagship Spatial Bento Launcher Grid (Custom Canvas Hero Graphics)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                FlagshipBentoCard(
+                    title = "Music Studio",
+                    subtitle = if (uiState.isLocalAudioPlaying) "Playing now"
+                    else if (uiState.localAudioTracks.isNotEmpty()) "${uiState.localAudioTracks.size} offline tracks"
+                    else "Scan & play offline",
+                    accent = BraveOrange,
+                    reduceMotion = reduceMotion,
+                    onClick = onOpenMusic,
+                    modifier = Modifier.weight(1f),
+                    heroGraphic = {
+                        MusicWaveformGraphic(
+                            accent = BraveOrange,
+                            isPlaying = uiState.isLocalAudioPlaying,
+                            reduceMotion = reduceMotion
+                        )
+                    }
+                )
+                FlagshipBentoCard(
+                    title = "Video Cinema",
+                    subtitle = "VLC 4K • PiP • Gestures",
+                    accent = NeonCyan,
+                    reduceMotion = reduceMotion,
+                    onClick = onOpenVideo,
+                    modifier = Modifier.weight(1f),
+                    heroGraphic = {
+                        Cinema4KGraphic(accent = NeonCyan)
+                    }
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                val totalDownloads = uiState.downloads.size + uiState.liveDownloads.size + uiState.mediaDownloads.size
+                FlagshipBentoCard(
+                    title = "Downloads",
+                    subtitle = if (totalDownloads > 0) "$totalDownloads saved / active" else "Video & file catcher",
+                    accent = BraveShieldGreen,
+                    reduceMotion = reduceMotion,
+                    onClick = onOpenDownloads,
+                    modifier = Modifier.weight(1f),
+                    heroGraphic = {
+                        DownloadRingGraphic(
+                            accent = BraveShieldGreen,
+                            activeCount = uiState.liveDownloads.size + uiState.mediaDownloads.size
+                        )
+                    }
+                )
+                val totalApps = uiState.installedWebApps.size + uiState.clonedApps.size
+                FlagshipBentoCard(
+                    title = "App Spaces",
+                    subtitle = if (totalApps > 0) "$totalApps web apps & spaces" else "Web apps & containers",
+                    accent = NeonViolet,
+                    reduceMotion = reduceMotion,
+                    onClick = onOpenApps,
+                    modifier = Modifier.weight(1f),
+                    heroGraphic = {
+                        AppSpacesStackGraphic(accent = NeonViolet)
+                    }
+                )
+            }
+        }
+
+        // 4. Flagship Monospace Telemetry Pill Strip
+        if (uiState.appearanceConfig.showPrivacyStats) {
+            val routeLabel = when {
+                uiState.wireGuardStatus.isUp -> "WIREGUARD"
+                uiState.proxyConfig.enabled -> "PROXY"
+                else -> "DIRECT"
+            }
+            val savedText = String.format(Locale.US, "%.1f MB SAVED", uiState.privacyStats.estimatedDataSavedMb)
+            val blockedText = "${uiState.privacyStats.totalTrackersBlocked} BLOCKED"
+
             RabbitPressCard(
-                onClick = onOpenMusic,
+                onClick = onOpenShields,
                 reduceMotion = reduceMotion,
-                selected = uiState.isLocalAudioPlaying,
+                shape = RoundedCornerShape(16.dp),
+                containerColor = if (isDark) Color(0xB8141418) else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "$blockedText  ·  $savedText  ·  $routeLabel",
+                        style = MaterialTheme.typography.labelSmall.merge(TabularNumbers).copy(
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 0.9.sp,
+                            fontSize = 10.5.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // 5. Live Now Playing Mini-Bar (when music is active/loaded)
+        if (currentAudioTrack != null) {
+            RabbitPressCard(
+                onClick = onOpenMusic,
+                reduceMotion = reduceMotion,
+                selected = uiState.isLocalAudioPlaying,
+                accentBorderColor = if (uiState.isLocalAudioPlaying) primary else null,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
                             .background(primary.copy(alpha = 0.18f)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -412,13 +502,13 @@ fun RabbitHomeDashboard(
             }
         }
 
-        // 4. Open Tabs Quick Switcher Strip (when 2+ tabs exist)
+        // 6. Open Tabs Quick Switcher Strip (when 2+ tabs exist)
         if (uiState.tabs.size > 1) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "OPEN TABS (${uiState.tabs.size})",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(start = 4.dp)
                 )
@@ -432,10 +522,10 @@ fun RabbitHomeDashboard(
                         val isActive = tab.id == uiState.activeTabId
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = if (isActive) primary.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                            color = if (isActive) primary.copy(alpha = 0.20f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
                             border = BorderStroke(
                                 1.dp,
-                                if (isActive) primary.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                if (isActive) primary.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                             ),
                             modifier = Modifier.clickable { onSwitchTab(tab.id) }
                         ) {
@@ -466,148 +556,31 @@ fun RabbitHomeDashboard(
             }
         }
 
-        // 5. 2x2 Spatial Suite Bento Launcher Grid
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                SuiteBentoTile(
-                    title = "Music Studio",
-                    subtitle = if (uiState.isLocalAudioPlaying) "Playing now"
-                    else if (uiState.localAudioTracks.isNotEmpty()) "${uiState.localAudioTracks.size} tracks"
-                    else "Scan & play offline",
-                    icon = Icons.Rounded.MusicNote,
-                    accent = NeonPink,
-                    reduceMotion = reduceMotion,
-                    onClick = onOpenMusic,
-                    modifier = Modifier.weight(1f)
-                )
-                SuiteBentoTile(
-                    title = "Video Cinema",
-                    subtitle = "VLC 4K • PiP • Gestures",
-                    icon = Icons.Rounded.VideoLibrary,
-                    accent = NeonCyan,
-                    reduceMotion = reduceMotion,
-                    onClick = onOpenVideo,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                val totalDownloads = uiState.downloads.size + uiState.liveDownloads.size + uiState.mediaDownloads.size
-                SuiteBentoTile(
-                    title = "Downloads",
-                    subtitle = if (totalDownloads > 0) "$totalDownloads saved / active" else "Video & file catcher",
-                    icon = Icons.Rounded.Download,
-                    accent = BraveShieldGreen,
-                    reduceMotion = reduceMotion,
-                    onClick = onOpenDownloads,
-                    modifier = Modifier.weight(1f)
-                )
-                val totalApps = uiState.installedWebApps.size + uiState.clonedApps.size
-                SuiteBentoTile(
-                    title = "Apps & Clones",
-                    subtitle = if (totalApps > 0) "$totalApps web apps & spaces" else "Isolated accounts",
-                    icon = Icons.Rounded.Apps,
-                    accent = NeonViolet,
-                    reduceMotion = reduceMotion,
-                    onClick = onOpenApps,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        // 6. Privacy & Shields Telemetry Bento Card
-        if (uiState.appearanceConfig.showPrivacyStats) {
-            RabbitPressCard(
-                onClick = onOpenShields,
-                reduceMotion = reduceMotion,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+        // 7. Quick Explore Chips
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            QuickExploreChips.forEach { (label, url) ->
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.68f),
+                    border = BorderStroke(1.dp, ObsidianGlassBorderBrush()),
+                    modifier = Modifier.clickable { onSearchOrUrl(url) }
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = null,
-                                tint = if (uiState.shieldEnabled) BraveShieldGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = if (uiState.shieldEnabled) "Rabbit Shields Active" else "Shields Paused",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = (if (uiState.httpsOnlyEnabled) BraveShieldGreen else MaterialTheme.colorScheme.outline).copy(alpha = 0.16f)
-                        ) {
-                            Text(
-                                text = if (uiState.httpsOnlyEnabled) "HTTPS-ONLY" else "HTTP ALLOWED",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (uiState.httpsOnlyEnabled) BraveShieldGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        HomeMetric(
-                            value = uiState.privacyStats.totalTrackersBlocked.toString(),
-                            label = "Trackers Blocked",
-                            valueColor = primary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(1.dp)
-                                .height(28.dp)
-                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        )
-                        HomeMetric(
-                            value = String.format(Locale.US, "%.1f MB", uiState.privacyStats.estimatedDataSavedMb),
-                            label = "Data Saved",
-                            valueColor = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(1.dp)
-                                .height(28.dp)
-                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        )
-                        HomeMetric(
-                            value = if (uiState.wireGuardStatus.isUp) "WG On" else if (uiState.proxyConfig.enabled) "Proxy" else "Direct",
-                            label = "Route",
-                            valueColor = if (uiState.wireGuardStatus.isUp || uiState.proxyConfig.enabled) BraveShieldGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
+                    )
                 }
             }
         }
 
-        // 7. Customizable Speed Dial Glass Grid
+        // 8. Customizable Speed Dial Glass Grid
         if (uiState.appearanceConfig.showSpeedDial) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -618,21 +591,17 @@ fun RabbitHomeDashboard(
                     Text(
                         text = "SPEED DIAL",
                         style = MaterialTheme.typography.labelSmall,
-                        color = primary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(start = 4.dp)
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(
-                            onClick = { showAddShortcutDialog = true }
-                        ) {
+                        TextButton(onClick = { showAddShortcutDialog = true }) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(3.dp))
                             Text("Add", style = MaterialTheme.typography.labelMedium)
                         }
-                        TextButton(
-                            onClick = { editSpeedDial = !editSpeedDial }
-                        ) {
+                        TextButton(onClick = { editSpeedDial = !editSpeedDial }) {
                             Icon(
                                 if (editSpeedDial) Icons.Rounded.Close else Icons.Rounded.Edit,
                                 contentDescription = null,
@@ -722,7 +691,7 @@ fun RabbitHomeDashboard(
             TextButton(onClick = onStartTour) {
                 Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Explore Rabbit OS v8.0 Features", style = MaterialTheme.typography.labelMedium)
+                Text("Explore Rabbit OS v9.0 Features", style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -790,10 +759,10 @@ private fun HeaderOrbAction(
 ) {
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, ObsidianGlassBorderBrush()),
         modifier = Modifier
-            .size(38.dp)
+            .size(36.dp)
             .clickable(onClick = onClick)
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -801,43 +770,59 @@ private fun HeaderOrbAction(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = tint,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
     }
 }
 
 @Composable
-private fun SuiteBentoTile(
+private fun FlagshipBentoCard(
     title: String,
     subtitle: String,
-    icon: ImageVector,
     accent: Color,
     reduceMotion: Boolean,
     onClick: () -> Unit,
+    heroGraphic: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     RabbitPressCard(
         onClick = onClick,
         reduceMotion = reduceMotion,
         shape = RoundedCornerShape(22.dp),
+        accentBorderColor = if (isDark) accent.copy(alpha = 0.65f) else null,
+        containerColor = if (isDark) Color(0xCC141418) else MaterialTheme.colorScheme.surface,
         modifier = modifier
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(148.dp)
                 .background(
-                    Brush.linearGradient(
-                        listOf(
-                            accent.copy(alpha = 0.14f),
+                    Brush.radialGradient(
+                        colors = listOf(
+                            accent.copy(alpha = if (isDark) 0.16f else 0.10f),
                             Color.Transparent
-                        )
+                        ),
+                        center = Offset(120f, 80f),
+                        radius = 340f
                     )
                 )
                 .padding(14.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                BentoIconBadge(icon = icon, tint = accent, size = 40.dp)
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(66.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    heroGraphic()
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = title,
@@ -848,7 +833,7 @@ private fun SuiteBentoTile(
                     )
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -860,29 +845,227 @@ private fun SuiteBentoTile(
 }
 
 @Composable
-private fun HomeMetric(
-    value: String,
-    label: String,
-    valueColor: Color,
-    modifier: Modifier = Modifier
+private fun MusicWaveformGraphic(
+    accent: Color,
+    isPlaying: Boolean,
+    reduceMotion: Boolean
 ) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium.merge(TabularNumbers),
-            fontWeight = FontWeight.ExtraBold,
-            color = valueColor,
-            maxLines = 1
+    val baseHeights = remember {
+        listOf(0.18f, 0.34f, 0.24f, 0.52f, 0.38f, 0.86f, 1.0f, 0.68f, 0.92f, 0.55f, 0.30f, 0.62f, 0.36f, 0.22f)
+    }
+    val waveShift = if (isPlaying && !reduceMotion) {
+        val transition = rememberInfiniteTransition(label = "bentoWave")
+        val v by transition.animateFloat(
+            initialValue = 0.78f,
+            targetValue = 1.08f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(550, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "waveAmp"
         )
+        v
+    } else 1f
+
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+    ) {
+        val count = baseHeights.size
+        val barWidth = 3.2.dp.toPx()
+        val totalBarSpace = size.width - 8.dp.toPx()
+        val step = totalBarSpace / (count - 1).coerceAtLeast(1)
+        val midY = size.height / 2f
+
+        // Subtle warm glow behind waveform center
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(accent.copy(alpha = 0.30f), Color.Transparent),
+                center = Offset(size.width * 0.45f, midY),
+                radius = size.height * 0.95f
+            ),
+            radius = size.height * 0.95f,
+            center = Offset(size.width * 0.45f, midY)
+        )
+
+        baseHeights.forEachIndexed { idx, frac ->
+            val mod = if (idx % 2 == 0) waveShift else (2f - waveShift)
+            val barH = (size.height * 0.82f * frac * mod).coerceIn(5.dp.toPx(), size.height * 0.92f)
+            val x = 4.dp.toPx() + idx * step
+            val alpha = 0.50f + 0.50f * frac
+            drawLine(
+                color = accent.copy(alpha = alpha),
+                start = Offset(x, midY - barH / 2f),
+                end = Offset(x, midY + barH / 2f),
+                strokeWidth = barWidth,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
+
+@Composable
+private fun Cinema4KGraphic(accent: Color) {
+    Box(
+        modifier = Modifier.size(width = 62.dp, height = 46.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val cornerLen = 10.dp.toPx()
+            val strokeW = 2.4.dp.toPx()
+
+            // Soft cyan ambient glow
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = 0.32f), Color.Transparent),
+                    center = Offset(w / 2f, h / 2f),
+                    radius = w * 0.65f
+                ),
+                radius = w * 0.65f,
+                center = Offset(w / 2f, h / 2f)
+            )
+
+            // 4 viewfinder corner brackets
+            val c = accent.copy(alpha = 0.92f)
+            // Top-left
+            drawLine(c, Offset(2f, cornerLen), Offset(2f, 2f), strokeW, StrokeCap.Round)
+            drawLine(c, Offset(2f, 2f), Offset(cornerLen, 2f), strokeW, StrokeCap.Round)
+            // Top-right
+            drawLine(c, Offset(w - cornerLen, 2f), Offset(w - 2f, 2f), strokeW, StrokeCap.Round)
+            drawLine(c, Offset(w - 2f, 2f), Offset(w - 2f, cornerLen), strokeW, StrokeCap.Round)
+            // Bottom-left
+            drawLine(c, Offset(2f, h - cornerLen), Offset(2f, h - 2f), strokeW, StrokeCap.Round)
+            drawLine(c, Offset(2f, h - 2f), Offset(cornerLen, h - 2f), strokeW, StrokeCap.Round)
+            // Bottom-right
+            drawLine(c, Offset(w - cornerLen, h - 2f), Offset(w - 2f, h - 2f), strokeW, StrokeCap.Round)
+            drawLine(c, Offset(w - 2f, h - cornerLen), Offset(w - 2f, h - 2f), strokeW, StrokeCap.Round)
+        }
         Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
+            text = "4K",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.ExtraBold,
+            color = accent,
+            letterSpacing = 0.8.sp
+        )
+    }
+}
+
+@Composable
+private fun DownloadRingGraphic(
+    accent: Color,
+    activeCount: Int
+) {
+    Canvas(modifier = Modifier.size(52.dp)) {
+        val c = Offset(size.width / 2f, size.height / 2f)
+        val r = size.minDimension * 0.40f
+        val strokeW = 3.2.dp.toPx()
+
+        // Emerald radial glow
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(accent.copy(alpha = 0.34f), Color.Transparent),
+                center = c,
+                radius = size.minDimension * 0.60f
+            ),
+            radius = size.minDimension * 0.60f,
+            center = c
+        )
+
+        // Subtle track ring
+        drawCircle(
+            color = accent.copy(alpha = 0.22f),
+            radius = r,
+            center = c,
+            style = Stroke(width = strokeW)
+        )
+
+        // Glowing progress arc
+        drawArc(
+            color = accent,
+            startAngle = -90f,
+            sweepAngle = if (activeCount > 0) 265f else 220f,
+            useCenter = false,
+            topLeft = Offset(c.x - r, c.y - r),
+            size = Size(r * 2f, r * 2f),
+            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+        )
+
+        // Center download arrow
+        val arrowHalf = r * 0.36f
+        drawLine(
+            color = accent,
+            start = Offset(c.x, c.y - arrowHalf),
+            end = Offset(c.x, c.y + arrowHalf),
+            strokeWidth = 2.6.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = accent,
+            start = Offset(c.x - arrowHalf * 0.72f, c.y + arrowHalf * 0.20f),
+            end = Offset(c.x, c.y + arrowHalf),
+            strokeWidth = 2.6.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = accent,
+            start = Offset(c.x + arrowHalf * 0.72f, c.y + arrowHalf * 0.20f),
+            end = Offset(c.x, c.y + arrowHalf),
+            strokeWidth = 2.6.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+@Composable
+private fun AppSpacesStackGraphic(accent: Color) {
+    Canvas(modifier = Modifier.size(54.dp)) {
+        val c = Offset(size.width / 2f, size.height / 2f)
+        // Amethyst radial glow
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(accent.copy(alpha = 0.35f), Color.Transparent),
+                center = c,
+                radius = size.minDimension * 0.62f
+            ),
+            radius = size.minDimension * 0.62f,
+            center = c
+        )
+
+        val cardSize = size.minDimension * 0.56f
+        val radius = CornerRadius(9.dp.toPx(), 9.dp.toPx())
+
+        // Back floating card
+        drawRoundRect(
+            color = accent.copy(alpha = 0.28f),
+            topLeft = Offset(size.width * 0.34f, size.height * 0.14f),
+            size = Size(cardSize, cardSize),
+            cornerRadius = radius
+        )
+        // Middle floating card
+        drawRoundRect(
+            color = accent.copy(alpha = 0.52f),
+            topLeft = Offset(size.width * 0.22f, size.height * 0.22f),
+            size = Size(cardSize, cardSize),
+            cornerRadius = radius
+        )
+        // Front glowing glass card
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                colors = listOf(accent.copy(alpha = 0.95f), Color(0xFF6D28D9).copy(alpha = 0.85f))
+            ),
+            topLeft = Offset(size.width * 0.10f, size.height * 0.30f),
+            size = Size(cardSize, cardSize),
+            cornerRadius = radius
+        )
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.25f),
+            topLeft = Offset(size.width * 0.10f, size.height * 0.30f),
+            size = Size(cardSize, cardSize),
+            cornerRadius = radius,
+            style = Stroke(width = 1.dp.toPx())
         )
     }
 }

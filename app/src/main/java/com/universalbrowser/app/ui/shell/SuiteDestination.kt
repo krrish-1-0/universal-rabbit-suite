@@ -39,12 +39,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.universalbrowser.app.ui.theme.CarrotEmberDeep
 
 enum class SuiteDestination(
     val label: String,
@@ -61,7 +64,7 @@ enum class LibrarySegment(val label: String) {
     MUSIC("Music"),
     VIDEO("Video"),
     DOWNLOADS("Downloads"),
-    PLAYLISTS("Playlists")
+    PLAYLISTS("Lists")
 }
 
 enum class AppsSegment(val label: String) {
@@ -77,23 +80,23 @@ fun SuiteBottomNavBar(
     onSelect: (SuiteDestination) -> Unit
 ) {
     val primary = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val dockColor = if (isDark) Color(0xEB151519) else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-        tonalElevation = 8.dp,
-        shadowElevation = 12.dp,
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(999.dp),
+        color = dockColor,
+        tonalElevation = 0.dp,
+        shadowElevation = 16.dp,
         border = BorderStroke(
             1.dp,
-            Brush.linearGradient(
+            Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = 0.22f),
-                    primary.copy(alpha = 0.35f),
-                    Color.White.copy(alpha = 0.08f)
+                    if (isDark) Color.White.copy(alpha = 0.16f) else MaterialTheme.colorScheme.outlineVariant,
+                    if (isDark) Color.White.copy(alpha = 0.04f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                 )
             )
         )
@@ -109,7 +112,7 @@ fun SuiteBottomNavBar(
                 val isSelected = selected == dest
                 val iconVector = if (isSelected) dest.selectedIcon else dest.unselectedIcon
                 val scale by animateFloatAsState(
-                    targetValue = if (isSelected && !reduceMotion) 1.04f else 1f,
+                    targetValue = if (isSelected && !reduceMotion) 1.03f else 1f,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioMediumBouncy,
                         stiffness = Spring.StiffnessMedium
@@ -117,26 +120,32 @@ fun SuiteBottomNavBar(
                     label = "navDockScale_${dest.name}"
                 )
                 val contentColor by animateColorAsState(
-                    targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    targetValue = if (isSelected) Color(0xFF140904) else MaterialTheme.colorScheme.onSurfaceVariant,
                     animationSpec = tween(200),
                     label = "navDockContent_${dest.name}"
                 )
 
                 val pillModifier = if (isSelected) {
                     Modifier
-                        .clip(RoundedCornerShape(22.dp))
+                        .shadow(
+                            elevation = 10.dp,
+                            shape = RoundedCornerShape(999.dp),
+                            ambientColor = primary.copy(alpha = 0.55f),
+                            spotColor = primary.copy(alpha = 0.65f)
+                        )
+                        .clip(RoundedCornerShape(999.dp))
                         .background(
                             Brush.horizontalGradient(
-                                listOf(primary, secondary.copy(alpha = 0.85f))
+                                listOf(primary, CarrotEmberDeep)
                             )
                         )
                 } else {
-                    Modifier.clip(RoundedCornerShape(22.dp))
+                    Modifier.clip(RoundedCornerShape(999.dp))
                 }
 
                 Box(
                     modifier = Modifier
-                        .weight(if (isSelected) 1.35f else 0.9f)
+                        .weight(if (isSelected) 1.45f else 0.85f)
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
@@ -147,7 +156,7 @@ fun SuiteBottomNavBar(
                             indication = null,
                             onClick = { onSelect(dest) }
                         )
-                        .padding(horizontal = 10.dp, vertical = 11.dp),
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(
@@ -164,7 +173,7 @@ fun SuiteBottomNavBar(
                                     imageVector = iconVector,
                                     contentDescription = dest.label,
                                     tint = contentColor,
-                                    modifier = Modifier.size(21.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         } else {
@@ -172,7 +181,7 @@ fun SuiteBottomNavBar(
                                 imageVector = iconVector,
                                 contentDescription = dest.label,
                                 tint = contentColor,
-                                modifier = Modifier.size(21.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                         if (isSelected) {

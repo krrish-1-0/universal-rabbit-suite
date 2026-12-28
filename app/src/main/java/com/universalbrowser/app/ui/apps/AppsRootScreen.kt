@@ -7,14 +7,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,16 +26,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,9 +58,23 @@ import com.universalbrowser.app.ui.designsystem.ConfirmDialog
 import com.universalbrowser.app.ui.designsystem.EmptyState
 import com.universalbrowser.app.ui.designsystem.GlassSegmentedControl
 import com.universalbrowser.app.ui.designsystem.RabbitPressCard
+import com.universalbrowser.app.ui.designsystem.StatusLedDot
 import com.universalbrowser.app.ui.shell.AppsSegment
+import com.universalbrowser.app.ui.theme.ObsidianGlassBorderBrush
 import com.universalbrowser.app.util.ShortcutHelper
 import com.universalbrowser.app.util.UrlUtils
+import java.util.Locale
+
+private fun accentForWebApp(url: String): Color {
+    val host = UrlUtils.displayHost(url).lowercase(Locale.ROOT)
+    return when {
+        host.contains("youtube") || host.contains("netflix") || host.contains("reddit") -> Color(0xFFEF4444)
+        host.contains("spotify") || host.contains("whatsapp") -> Color(0xFF22C55E)
+        host.contains("discord") || host.contains("twitch") || host.contains("instagram") -> Color(0xFF9B7BFF)
+        host.contains("twitter") || host.contains("facebook") || host.contains("telegram") || host.contains("linkedin") -> Color(0xFF38BDF8)
+        else -> Color(0xFFE4E4E7)
+    }
+}
 
 @Composable
 fun AppsRootScreen(
@@ -88,34 +104,44 @@ fun AppsRootScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
-                    Text(
-                        text = "App Spaces",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        text = "Standalone web apps & multi-account containers",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = "App Spaces",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
                 if (selectedSegment == AppsSegment.WEB_APPS) {
-                    FilledTonalButton(
-                        onClick = { showAddWebAppDialog = true },
-                        shape = RoundedCornerShape(14.dp)
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, ObsidianGlassBorderBrush(strong = false)),
+                        modifier = Modifier.clickable { showAddWebAppDialog = true }
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("New")
+                        Row(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "New",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
             }
@@ -159,8 +185,8 @@ fun AppsRootScreen(
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             if (uiState.currentUrl.startsWith("http")) {
                                 item {
@@ -176,51 +202,77 @@ fun AppsRootScreen(
                                 }
                             }
                             items(uiState.installedWebApps, key = { it.id }) { app ->
+                                val appAccent = remember(app.url) { accentForWebApp(app.url) }
+                                val isNeutral = appAccent == Color(0xFFE4E4E7)
                                 RabbitPressCard(
                                     onClick = { onOpenWebApp(app) },
                                     reduceMotion = reduceMotion,
+                                    shape = RoundedCornerShape(20.dp),
+                                    accentBorderColor = if (isNeutral) null else appAccent,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        RealSiteIcon(url = app.url, label = app.name, size = 42.dp, cornerRadius = 13.dp)
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = app.name,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "${UrlUtils.displayHost(app.url)} • Standalone app",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        IconButton(onClick = { onOpenUrlInBrowser(app.url) }) {
-                                            Icon(Icons.Rounded.OpenInBrowser, contentDescription = "Open in browser")
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                ShortcutHelper.addToHomeScreen(context, app.name, app.url, standalonePwa = true)
-                                            }
+                                    Box(modifier = Modifier.fillMaxWidth()) {
+                                        StatusLedDot(
+                                            color = appAccent,
+                                            active = true,
+                                            size = 5.5.dp,
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(top = 8.dp, end = 10.dp)
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(Icons.Rounded.PushPin, contentDescription = "Pin to home screen")
-                                        }
-                                        IconButton(onClick = { deleteWebAppTarget = app }) {
-                                            Icon(
-                                                Icons.Rounded.Delete,
-                                                contentDescription = "Remove",
-                                                tint = MaterialTheme.colorScheme.error
+                                            RealSiteIcon(
+                                                url = app.url,
+                                                label = app.name,
+                                                size = 42.dp,
+                                                cornerRadius = 12.dp
                                             )
+                                            Spacer(Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = app.name,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = UrlUtils.displayHost(app.url),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    ShortcutHelper.addToHomeScreen(context, app.name, app.url, standalonePwa = true)
+                                                },
+                                                modifier = Modifier.size(36.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.PushPin,
+                                                    contentDescription = "Pin to home screen",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(19.dp)
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { deleteWebAppTarget = app },
+                                                modifier = Modifier.size(36.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "Remove",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -267,7 +319,7 @@ fun AppsRootScreen(
                         value = newAppName,
                         onValueChange = { newAppName = it },
                         label = { Text("App Name") },
-                        placeholder = { Text("e.g. X, Notion, Spotify") },
+                        placeholder = { Text("e.g. YouTube, Wikipedia, X") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )

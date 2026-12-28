@@ -90,6 +90,7 @@ import com.universalbrowser.app.browser.BrowserUiState
 import com.universalbrowser.app.core.permissions.PermissionManager
 import com.universalbrowser.app.data.LocalAudioTrack
 import com.universalbrowser.app.ui.designsystem.EmptyState
+import com.universalbrowser.app.ui.designsystem.GlowingVinylDisc
 import com.universalbrowser.app.ui.designsystem.PulsingEqualizerBars
 import com.universalbrowser.app.ui.designsystem.RabbitPressCard
 import com.universalbrowser.app.ui.theme.TabularNumbers
@@ -187,91 +188,90 @@ fun RabbitMusicScreen(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp)
         ) {
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "${uiState.localAudioTracks.size} local tracks • Offline Player",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    uiState.audioTimerSecondsRemaining?.let { sec ->
+            if (hasAudioPermission) {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Sleep timer: ${sec / 60}:${String.format(Locale.US, "%02d", sec % 60)}",
-                            style = MaterialTheme.typography.labelSmall.merge(TabularNumbers),
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
+                            text = "${uiState.localAudioTracks.size} local tracks • Offline Player",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        uiState.audioTimerSecondsRemaining?.let { sec ->
+                            Text(
+                                text = "Sleep timer: ${sec / 60}:${String.format(Locale.US, "%02d", sec % 60)}",
+                                style = MaterialTheme.typography.labelSmall.merge(TabularNumbers),
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = {
+                            showSearch = !showSearch
+                            if (!showSearch) searchQuery = ""
+                        }) {
+                            Icon(if (showSearch) Icons.Default.Close else Icons.Default.Search, "Search music")
+                        }
+                        IconButton(onClick = { showTimerDialog = true }) {
+                            Icon(
+                                Icons.Default.Timer,
+                                "Sleep Timer",
+                                tint = if (uiState.audioTimerSecondsRemaining != null) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = { onScanMusic() }) {
+                            Icon(Icons.Default.Refresh, "Rescan audio")
+                        }
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = {
-                        showSearch = !showSearch
-                        if (!showSearch) searchQuery = ""
-                    }) {
-                        Icon(if (showSearch) Icons.Default.Close else Icons.Default.Search, "Search music")
-                    }
-                    IconButton(onClick = { showTimerDialog = true }) {
-                        Icon(
-                            Icons.Default.Timer,
-                            "Sleep Timer",
-                            tint = if (uiState.audioTimerSecondsRemaining != null) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(onClick = {
-                        if (hasAudioPermission) onScanMusic()
-                        else audioPermissionLauncher.launch(PermissionManager.mediaPermissions())
-                    }) {
-                        Icon(Icons.Default.Refresh, "Rescan audio")
-                    }
-                }
-            }
 
-            AnimatedVisibility(
-                visible = showSearch,
-                enter = fadeIn(tween(180)) + expandVertically(tween(200)),
-                exit = fadeOut(tween(150)) + shrinkVertically(tween(180))
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search songs, artists, or albums…") },
-                    leadingIcon = { Icon(Icons.Default.Search, null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                AnimatedVisibility(
+                    visible = showSearch,
+                    enter = fadeIn(tween(180)) + expandVertically(tween(200)),
+                    exit = fadeOut(tween(150)) + shrinkVertically(tween(180))
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Search songs, artists, or albums…") },
+                        leadingIcon = { Icon(Icons.Default.Search, null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                    )
+                }
+
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 8.dp)
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MusicFilterTab.entries.forEach { tab ->
-                    FilterChip(
-                        selected = filterTab == tab,
-                        onClick = {
-                            filterTab = tab
-                            selectedGroup = null
-                        },
-                        label = {
-                            val countSuffix = when (tab) {
-                                MusicFilterTab.FAVORITES -> if (favorites.isNotEmpty()) " (${favorites.size})" else ""
-                                else -> ""
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MusicFilterTab.entries.forEach { tab ->
+                        FilterChip(
+                            selected = filterTab == tab,
+                            onClick = {
+                                filterTab = tab
+                                selectedGroup = null
+                            },
+                            label = {
+                                val countSuffix = when (tab) {
+                                    MusicFilterTab.FAVORITES -> if (favorites.isNotEmpty()) " (${favorites.size})" else ""
+                                    else -> ""
+                                }
+                                Text("${tab.label}$countSuffix")
                             }
-                            Text("${tab.label}$countSuffix")
-                        }
-                    )
+                        )
+                    }
                 }
             }
 
@@ -321,11 +321,19 @@ fun RabbitMusicScreen(
                         EmptyState(
                             icon = Icons.Default.MusicNote,
                             title = "Audio access required",
-                            message = PermissionManager.rationale(),
+                            message = "Private on-device scanning only",
                             primaryLabel = "Allow access",
                             onPrimaryClick = { audioPermissionLauncher.launch(PermissionManager.mediaPermissions()) },
                             secondaryLabel = "Open settings",
                             onSecondaryClick = { PermissionManager.openAppSettings(context) },
+                            heroContent = {
+                                GlowingVinylDisc(
+                                    accentColor = MaterialTheme.colorScheme.primary,
+                                    isSpinning = false,
+                                    reduceMotion = reduceMotion,
+                                    size = 186.dp
+                                )
+                            },
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -383,10 +391,18 @@ fun RabbitMusicScreen(
                             },
                             message = when (tab) {
                                 MusicFilterTab.FAVORITES -> "Tap the heart icon on any song to pin it here."
-                                else -> "Tap Rescan to check your device storage for music files."
+                                else -> "Private on-device scanning only"
                             },
                             primaryLabel = if (tab == MusicFilterTab.FAVORITES) null else "Scan device audio",
                             onPrimaryClick = if (tab == MusicFilterTab.FAVORITES) null else onScanMusic,
+                            heroContent = {
+                                GlowingVinylDisc(
+                                    accentColor = MaterialTheme.colorScheme.primary,
+                                    isSpinning = false,
+                                    reduceMotion = reduceMotion,
+                                    size = 164.dp
+                                )
+                            },
                             modifier = Modifier.fillMaxSize()
                         )
                     }

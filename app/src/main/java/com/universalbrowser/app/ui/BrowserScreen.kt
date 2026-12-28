@@ -1098,42 +1098,44 @@ fun AuroraBackground(
 
     val orb1Color = when {
         isPrivateMode -> Color(0xFF7C3AED)
-        wallpaperPreset == WallpaperPreset.MIDNIGHT_OLED -> Color(0xFF1E293B)
+        wallpaperPreset == WallpaperPreset.MIDNIGHT_OLED -> Color(0xFF271810)
         wallpaperPreset == WallpaperPreset.NEBULA_GLOW -> Color(0xFF6366F1)
-        wallpaperPreset == WallpaperPreset.MINIMAL_SLATE -> accentPreset.primary.copy(alpha = 0.4f)
-        else -> accentPreset.primary
+        wallpaperPreset == WallpaperPreset.MINIMAL_SLATE -> accentPreset.primary.copy(alpha = 0.45f)
+        else -> Color(0xFFE56724)
     }
     val orb2Color = when {
-        isPrivateMode -> Color(0xFFC026D3)
-        wallpaperPreset == WallpaperPreset.MIDNIGHT_OLED -> Color(0xFF0F172A)
-        wallpaperPreset == WallpaperPreset.NEBULA_GLOW -> Color(0xFF06B6D4)
-        wallpaperPreset == WallpaperPreset.MINIMAL_SLATE -> accentPreset.secondary.copy(alpha = 0.35f)
-        else -> accentPreset.secondary
+        isPrivateMode -> Color(0xFF9333EA)
+        wallpaperPreset == WallpaperPreset.MIDNIGHT_OLED -> Color(0xFF1F140E)
+        wallpaperPreset == WallpaperPreset.NEBULA_GLOW -> Color(0xFF0EA5E9)
+        wallpaperPreset == WallpaperPreset.MINIMAL_SLATE -> accentPreset.secondary.copy(alpha = 0.30f)
+        else -> Color(0xFFC9551B)
     }
-    val topAlpha = if (wallpaperPreset == WallpaperPreset.MIDNIGHT_OLED) 0.14f else 0.24f + (pulse * 0.10f)
-    val botAlpha = if (wallpaperPreset == WallpaperPreset.MIDNIGHT_OLED) 0.10f else 0.16f + ((1f - pulse) * 0.08f)
+    val topAlpha = if (wallpaperPreset == WallpaperPreset.MIDNIGHT_OLED) 0.14f else 0.28f + (pulse * 0.08f)
+    val botAlpha = if (wallpaperPreset == WallpaperPreset.MIDNIGHT_OLED) 0.12f else 0.22f + ((1f - pulse) * 0.06f)
 
     Box(modifier = modifier.fillMaxSize().background(baseBg)) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
+            // Warm flagship atmospheric glow at top edge
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(orb1Color.copy(alpha = topAlpha), Color.Transparent),
-                    center = Offset(w * (0.18f + pulse * 0.12f), h * 0.12f),
-                    radius = w * 0.85f
+                    center = Offset(w * (0.36f + pulse * 0.10f), h * 0.04f),
+                    radius = w * 0.92f
                 ),
-                radius = w * 0.85f,
-                center = Offset(w * (0.18f + pulse * 0.12f), h * 0.12f)
+                radius = w * 0.92f,
+                center = Offset(w * (0.36f + pulse * 0.10f), h * 0.04f)
             )
+            // Soft warm ember glow behind bottom floating dock
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(orb2Color.copy(alpha = botAlpha), Color.Transparent),
-                    center = Offset(w * (0.86f - pulse * 0.10f), h * 0.82f),
-                    radius = w * 0.90f
+                    center = Offset(w * (0.52f - pulse * 0.06f), h * 0.96f),
+                    radius = w * 0.88f
                 ),
-                radius = w * 0.90f,
-                center = Offset(w * (0.86f - pulse * 0.10f), h * 0.82f)
+                radius = w * 0.88f,
+                center = Offset(w * (0.52f - pulse * 0.06f), h * 0.96f)
             )
         }
     }
@@ -1157,7 +1159,7 @@ private fun BrowserTopBar(
     val compact = uiState.appearanceConfig.urlBarStyle == UrlBarStyle.COMPACT
 
     if (isHome) {
-        // Minimal Spatial OS Status Bar on Home (no redundant double search bar!)
+        // Flagship Obsidian Status Bar on Home (Shields pill + compact Tabs & Menu orb)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1167,8 +1169,13 @@ private fun BrowserTopBar(
         ) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+                border = BorderStroke(
+                    1.dp,
+                    Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f))
+                    )
+                ),
                 modifier = Modifier.clickable(onClick = onOpenShields)
             ) {
                 Row(
@@ -1179,11 +1186,11 @@ private fun BrowserTopBar(
                     Icon(
                         imageVector = Icons.Default.Shield,
                         contentDescription = "Shields",
-                        tint = if (uiState.shieldEnabled) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
+                        tint = if (uiState.shieldEnabled) Color(0xFF22C55E) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = if (uiState.shieldEnabled) "Shields On • ${uiState.privacyStats.totalTrackersBlocked}" else "Shields Off",
+                        text = if (uiState.shieldEnabled) "Shields · ${uiState.privacyStats.totalTrackersBlocked}" else "Shields Off",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -1195,34 +1202,46 @@ private fun BrowserTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                    modifier = Modifier.clickable(onClick = onOpenTabs)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                if (uiState.tabs.size > 1) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+                        border = BorderStroke(
+                            1.dp,
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f))
+                            )
+                        ),
+                        modifier = Modifier.clickable(onClick = onOpenTabs)
                     ) {
-                        Text(
-                            text = "${uiState.tabs.size.coerceAtMost(99)}",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = accent
-                        )
-                        Text(
-                            text = if (uiState.tabs.size == 1) "Tab" else "Tabs",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "${uiState.tabs.size.coerceAtMost(99)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = accent
+                            )
+                            Text(
+                                text = "Tabs",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+                    border = BorderStroke(
+                        1.dp,
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f))
+                        )
+                    ),
                     modifier = Modifier
                         .size(34.dp)
                         .clickable(onClick = onOpenMenu)
@@ -1231,6 +1250,7 @@ private fun BrowserTopBar(
                         Icon(
                             imageVector = Icons.Default.Menu,
                             contentDescription = "Menu",
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(18.dp)
                         )
                     }
