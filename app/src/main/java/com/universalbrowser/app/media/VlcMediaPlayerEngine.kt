@@ -23,6 +23,8 @@ class VlcMediaPlayerEngine(
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private var focusRequest: AudioFocusRequest? = null
     private var lastVolume: Int = 100
+    @Volatile
+    private var released: Boolean = false
 
     private val libVlc = LibVLC(
         appContext,
@@ -37,15 +39,16 @@ class VlcMediaPlayerEngine(
     val mediaPlayer: MediaPlayer = MediaPlayer(libVlc)
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        if (released) return@OnAudioFocusChangeListener
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> runCatching {
                 lastVolume = mediaPlayer.volume
                 mediaPlayer.volume = 30
             }
             AudioManager.AUDIOFOCUS_LOSS,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> runCatching {
                 if (mediaPlayer.isPlaying) {
-                    runCatching { mediaPlayer.pause() }
+                    mediaPlayer.pause()
                 }
             }
             AudioManager.AUDIOFOCUS_GAIN -> runCatching {
@@ -56,25 +59,36 @@ class VlcMediaPlayerEngine(
 
     init {
         mediaPlayer.setEventListener { event ->
+            if (released) return@setEventListener
             when (event.type) {
-                MediaPlayer.Event.Playing -> onPlaybackStateChanged?.invoke(true)
+                MediaPlayer.Event.Playing -> postPlaybackState(true)
                 MediaPlayer.Event.Paused,
                 MediaPlayer.Event.Stopped,
-                MediaPlayer.Event.EndReached -> onPlaybackStateChanged?.invoke(false)
+                MediaPlayer.Event.EndReached -> postPlaybackState(false)
                 MediaPlayer.Event.EncounteredError -> {
-                    onPlaybackStateChanged?.invoke(false)
+                    postPlaybackState(false)
                     reportError("Unable to play media stream or file.")
                 }
             }
         }
     }
 
+    private fun postPlaybackState(isPlaying: Boolean) {
+        val cb = onPlaybackStateChanged ?: return
+        mainHandler.post {
+            if (!released) cb(isPlaying)
+        }
+    }
+
     private fun reportError(message: String) {
-        val cb = onError
-        if (cb != null) {
-            cb(message)
-        } else {
-            mainHandler.post { Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show() }
+        mainHandler.post {
+            if (released) return@post
+            val cb = onError
+            if (cb != null) {
+                cb(message)
+            } else {
+                Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -108,6 +122,7 @@ class VlcMediaPlayerEngine(
     }
 
     fun playUri(uri: Uri, loop: Boolean = false, speed: Float = 1f) {
+        if (released) return
         runCatching {
             requestAudioFocus()
             val media = Media(libVlc, uri)
@@ -134,17 +149,21 @@ class VlcMediaPlayerEngine(
     }
 
     fun togglePlayPause(): Boolean {
-        return if (mediaPlayer.isPlaying) {
-            runCatching { mediaPlayer.pause() }
-            false
-        } else {
-            requestAudioFocus()
-            runCatching { mediaPlayer.play() }
-            true
-        }
+        if (released) return false
+        return runCatching {
+            if (mediaPlayer.isPlaying) {
+                mediaPlayer.pause()
+                false
+            } else {
+                requestAudioFocus()
+                mediaPlayer.play()
+                true
+            }
+        }.getOrDefault(false)
     }
 
     fun setRate(speed: Float) {
+        if (released) return
         runCatching { mediaPlayer.rate = speed }
     }
 
@@ -180,15 +199,19 @@ class VlcMediaPlayerEngine(
     }
 
     fun seekPercent(percent: Float) {
+        if (released) return
         runCatching { mediaPlayer.position = percent.coerceIn(0f, 1f) }
     }
 
     fun stop() {
+        if (released) return
         runCatching { mediaPlayer.stop() }
         abandonAudioFocus()
     }
 
     fun release() {
+        if (released) return
+        released = true
         runCatching {
             mediaPlayer.setEventListener(null)
             mediaPlayer.stop()

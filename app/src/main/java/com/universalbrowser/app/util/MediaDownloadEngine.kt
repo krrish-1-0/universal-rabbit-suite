@@ -9,8 +9,10 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.universalbrowser.app.R
+import com.universalbrowser.app.UniversalBrowserApp
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -63,7 +65,7 @@ class MediaDownloadEngine(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _tasks = MutableStateFlow<List<MediaDownloadTask>>(emptyList())
     val tasks: StateFlow<List<MediaDownloadTask>> = _tasks.asStateFlow()
-    private val runningIds = LinkedHashSet<String>()
+    private val runningIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     fun start(
         url: String,
@@ -138,11 +140,18 @@ class MediaDownloadEngine(private val context: Context) {
         _tasks.value = _tasks.value.filterNot { it.id == id }
     }
 
-    fun ytDlpVersion(): String =
-        runCatching { YoutubeDL.getInstance().version(context) }.getOrNull() ?: "unavailable"
+    fun ytDlpVersion(): String {
+        (context.applicationContext as? UniversalBrowserApp)?.awaitMediaToolsReady()
+        return runCatching { YoutubeDL.getInstance().version(context) }.getOrNull() ?: "unavailable"
+    }
 
     fun importPlaylist(url: String): PlaylistImportResult? = runCatching {
-        val request = YoutubeDLRequest(url).apply {
+        val trimmed = url.trim()
+        if (!trimmed.startsWith("http://", ignoreCase = true) && !trimmed.startsWith("https://", ignoreCase = true)) {
+            return@runCatching null
+        }
+        (context.applicationContext as? UniversalBrowserApp)?.awaitMediaToolsReady()
+        val request = YoutubeDLRequest(trimmed).apply {
             addOption("--flat-playlist")
             addOption("--dump-single-json")
             addOption("--no-warnings")
@@ -200,6 +209,20 @@ class MediaDownloadEngine(private val context: Context) {
         continuePartial: Boolean = false
     ) {
         if (!runningIds.add(task.id)) return
+        val cleanUrl = task.url.trim()
+        if (!cleanUrl.startsWith("http://", ignoreCase = true) && !cleanUrl.startsWith("https://", ignoreCase = true)) {
+            runningIds.remove(task.id)
+            update(task.id) {
+                it.copy(
+                    speedText = "",
+                    etaText = "",
+                    status = MediaDownloadStatus.FAILED,
+                    error = "Only http/https media URLs are supported"
+                )
+            }
+            return
+        }
+        (context.applicationContext as? UniversalBrowserApp)?.awaitMediaToolsReady()
         update(task.id) {
             it.copy(
                 speedText = "",
@@ -214,7 +237,7 @@ class MediaDownloadEngine(private val context: Context) {
         val existingNames = workDir.listFiles()?.map { it.name }?.toSet().orEmpty()
 
         try {
-            val request = YoutubeDLRequest(task.url).apply {
+            val request = YoutubeDLRequest(cleanUrl).apply {
                 if (task.kind == RabbitMediaKind.AUDIO) {
                     addOption("-x")
                     addOption("--audio-format", "mp3")

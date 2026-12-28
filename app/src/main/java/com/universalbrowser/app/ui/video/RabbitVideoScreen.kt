@@ -242,6 +242,7 @@ fun RabbitVideoScreen(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showStreamDialog = true },

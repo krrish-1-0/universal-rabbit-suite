@@ -11,9 +11,15 @@ import com.universalbrowser.app.data.ProxyStore
 import com.universalbrowser.app.data.StatsStore
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
@@ -56,6 +62,9 @@ class UniversalBrowserApp : Application() {
     @Volatile
     var backgroundPlayingSession: GeckoSession? = null
 
+    private val appIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mediaToolsLatch = CountDownLatch(1)
+
     private val _blockedEvents = MutableSharedFlow<String>(extraBufferCapacity = 128)
     val blockedEvents: SharedFlow<String> = _blockedEvents.asSharedFlow()
 
@@ -65,15 +74,28 @@ class UniversalBrowserApp : Application() {
     override fun onCreate() {
         super.onCreate()
         if (isMainProcess()) {
-            runCatching { YoutubeDL.getInstance().init(this) }
-                .onFailure { Log.w(TAG, "yt-dlp native engine unavailable", it) }
+            // Offload heavy native binary extraction/init off the main thread to prevent cold-start ANRs.
+            appIoScope.launch {
+                try {
+                    runCatching { YoutubeDL.getInstance().init(this@UniversalBrowserApp) }
+                        .onFailure { Log.w(TAG, "yt-dlp native engine unavailable", it) }
 
-            runCatching { FFmpeg.getInstance().init(this) }
-                .onFailure { Log.w(TAG, "ffmpeg engine init skipped", it) }
+                    runCatching { FFmpeg.getInstance().init(this@UniversalBrowserApp) }
+                        .onFailure { Log.w(TAG, "ffmpeg engine init skipped", it) }
+                } finally {
+                    mediaToolsLatch.countDown()
+                }
+            }
 
             runCatching { getGeckoRuntime() }
                 .onFailure { Log.e(TAG, "Failed to initialize GeckoRuntime on startup", it) }
+        } else {
+            mediaToolsLatch.countDown()
         }
+    }
+
+    fun awaitMediaToolsReady(timeoutSeconds: Long = 15L) {
+        runCatching { mediaToolsLatch.await(timeoutSeconds, TimeUnit.SECONDS) }
     }
 
     private fun isMainProcess(): Boolean {
@@ -154,7 +176,7 @@ class UniversalBrowserApp : Application() {
 
         val runtimeSettings = GeckoRuntimeSettings.Builder()
             .contentBlocking(contentBlockingSettings)
-            .allowInsecureConnections(GeckoRuntimeSettings.ALLOW_ALL)
+            .allowInsecureConnections(GeckoRuntimeSettings.HTTPS_ONLY)
             .javaScriptEnabled(true)
             .remoteDebuggingEnabled(false)
             .consoleOutput(false)

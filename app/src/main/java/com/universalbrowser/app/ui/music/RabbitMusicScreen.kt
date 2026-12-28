@@ -541,7 +541,13 @@ fun RabbitMusicScreen(
         val duration = uiState.localAudioDurationMs.coerceAtLeast(1L)
         val position = uiState.localAudioPositionMs.coerceIn(0L, duration)
 
-        ModalBottomSheet(onDismissRequest = { nowPlayingExpanded = false }) {
+        ModalBottomSheet(
+            onDismissRequest = { nowPlayingExpanded = false },
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            tonalElevation = 8.dp
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

@@ -55,12 +55,28 @@ class MediaPlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        if (intent == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        when (intent.action) {
             ACTION_UPDATE -> updatePlaybackNotification()
-            ACTION_PLAY -> MediaSessionBridge.play()
-            ACTION_PAUSE -> MediaSessionBridge.pause()
-            ACTION_PREV -> MediaSessionBridge.previousTrack()
-            ACTION_NEXT -> MediaSessionBridge.nextTrack()
+            ACTION_PLAY -> {
+                MediaSessionBridge.play()
+                updatePlaybackNotification()
+            }
+            ACTION_PAUSE -> {
+                MediaSessionBridge.pause()
+                updatePlaybackNotification()
+            }
+            ACTION_PREV -> {
+                MediaSessionBridge.previousTrack()
+                updatePlaybackNotification()
+            }
+            ACTION_NEXT -> {
+                MediaSessionBridge.nextTrack()
+                updatePlaybackNotification()
+            }
             ACTION_STOP -> {
                 MediaSessionBridge.stop()
                 val app = application as? UniversalBrowserApp
@@ -75,8 +91,9 @@ class MediaPlaybackService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
+            else -> updatePlaybackNotification()
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun updatePlaybackNotification() {

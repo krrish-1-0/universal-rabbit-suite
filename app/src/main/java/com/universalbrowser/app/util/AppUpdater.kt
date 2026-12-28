@@ -30,8 +30,23 @@ object AppUpdater {
         "https://raw.githubusercontent.com/$UPDATE_REPO/main/version.json"
     private const val RELEASE_API =
         "https://api.github.com/repos/$UPDATE_REPO/releases/latest"
+    private val TRUSTED_UPDATE_HOSTS = setOf(
+        "github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+        "raw.githubusercontent.com"
+    )
 
     private var activePollJob: Job? = null
+
+    fun isTrustedUpdateUrl(rawUrl: String?): Boolean {
+        if (rawUrl.isNullOrBlank()) return false
+        return runCatching {
+            val parsed = URL(rawUrl.trim())
+            parsed.protocol.equals("https", ignoreCase = true) &&
+                parsed.host.lowercase(Locale.US) in TRUSTED_UPDATE_HOSTS
+        }.getOrDefault(false)
+    }
 
     data class Release(
         val versionCode: Int,
@@ -229,9 +244,16 @@ object AppUpdater {
         scope: CoroutineScope? = null,
         onStateChange: ((DownloadState) -> Unit)? = null
     ) {
+        if (activity.isFinishing || activity.isDestroyed) return
         val url = release.apkUrl
         if (url.isNullOrBlank()) {
             openReleasePage(activity, release.pageUrl)
+            return
+        }
+        if (!isTrustedUpdateUrl(url)) {
+            val msg = "Blocked untrusted update URL. Please update from the official GitHub Releases page."
+            onStateChange?.invoke(DownloadState(isDownloading = false, errorMessage = msg))
+            Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
             return
         }
         if (!canInstallPackages(activity)) {
@@ -258,11 +280,13 @@ object AppUpdater {
         val updatesDir = File(activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "updates")
         if (!updatesDir.exists()) {
             updatesDir.mkdirs()
+        } else {
+            // Remove stale APKs from prior updates so storage doesn't bloat.
+            updatesDir.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".apk", ignoreCase = true) }
+                ?.forEach { stale -> runCatching { stale.delete() } }
         }
         val targetFile = File(updatesDir, safeName)
-        if (targetFile.exists()) {
-            runCatching { targetFile.delete() }
-        }
 
         val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val request = DownloadManager.Request(Uri.parse(url))

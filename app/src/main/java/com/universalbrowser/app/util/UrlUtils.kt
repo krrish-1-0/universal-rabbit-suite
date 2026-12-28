@@ -14,10 +14,21 @@ object UrlUtils {
             url.equals("about:blank", ignoreCase = true)
     }
 
+    fun isBlockedScheme(rawInput: String): Boolean {
+        val lower = rawInput.trim().lowercase()
+        return lower.startsWith("javascript:") ||
+            lower.startsWith("file:") ||
+            lower.startsWith("data:") ||
+            lower.startsWith("content:")
+    }
+
     fun toNavigableUrl(rawInput: String, searchEngine: SearchEngine = SearchEngine.GOOGLE): String {
         val trimmed = rawInput.trim()
         if (trimmed.isEmpty() || trimmed.equals(HOME_URL, ignoreCase = true)) {
             return HOME_URL
+        }
+        if (isBlockedScheme(trimmed)) {
+            return String.format(searchEngine.searchUrlTemplate, Uri.encode(trimmed))
         }
         if (trimmed.startsWith("http://", ignoreCase = true) ||
             trimmed.startsWith("https://", ignoreCase = true) ||
@@ -26,10 +37,15 @@ object UrlUtils {
             return trimmed
         }
         val hasSpace = trimmed.any { it.isWhitespace() }
-        if (!hasSpace && (Patterns.WEB_URL.matcher(trimmed).matches() ||
-                trimmed.startsWith("localhost", ignoreCase = true))
-        ) {
-            return "https://$trimmed"
+        if (!hasSpace) {
+            if (trimmed.startsWith("localhost", ignoreCase = true) ||
+                trimmed.startsWith("127.0.0.1")
+            ) {
+                return "http://$trimmed"
+            }
+            if (Patterns.WEB_URL.matcher(trimmed).matches()) {
+                return "https://$trimmed"
+            }
         }
         return String.format(searchEngine.searchUrlTemplate, Uri.encode(trimmed))
     }
