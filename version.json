@@ -1,7 +1,7 @@
 {
-    "latest_version":  12,
-    "version_name":  "8.1.0",
-    "apk_url":  "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v8.1.0/UniversalRabbitSuite-v8.1.0-debug.apk",
-    "release_notes":  "Rabbit OS v8.1.0: Fixed opaque nested Scaffolds in Video \u0026 Containers so Spatial Aurora flows across every screen, removed duplicate headers, upgraded all bottom sheets \u0026 Tabs switcher to Spatial Liquid Glass with favicons, and rebuilt the onboarding tour.",
+    "latest_version":  13,
+    "version_name":  "9.0.0",
+    "apk_url":  "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v9.0.0/UniversalRabbitSuite-v9.0.0-debug.apk",
+    "release_notes":  "Rabbit OS v9.0.0 Flagship Obsidian Glass: Pure carbon-obsidian palette with warm carrot-amber ambient glow, bespoke Canvas hero graphics for Music Studio, 4K Video Cinema, Downloads, and App Spaces, glowing metallic Vinyl hero in Media Studio, LED status indicators in App Spaces and Control Center, smoked glass segmented controls, and floating orange-pill navigation dock.",
     "force_update":  true
 }
