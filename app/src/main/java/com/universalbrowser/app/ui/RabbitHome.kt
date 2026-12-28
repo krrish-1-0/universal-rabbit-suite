@@ -201,6 +201,7 @@ fun RabbitHomeDashboard(
                         text = greeting,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -236,6 +237,7 @@ fun RabbitHomeDashboard(
             modifier = Modifier.fillMaxWidth(),
             shape = RabbitShapes.field,
             color = if (isDark) Color(0xCC18181D) else MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             shadowElevation = 8.dp,
             border = BorderStroke(
                 1.dp,
@@ -280,6 +282,9 @@ fun RabbitHomeDashboard(
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                     colors = TextFieldDefaults.colors(
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        cursorColor = primary,
                         focusedContainerColor = Color.Transparent,
                         unfocusedContainerColor = Color.Transparent,
                         focusedIndicatorColor = Color.Transparent,
@@ -644,6 +649,7 @@ fun RabbitHomeDashboard(
                                         Text(
                                             text = item.label,
                                             style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )

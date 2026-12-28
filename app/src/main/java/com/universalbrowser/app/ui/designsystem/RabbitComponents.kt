@@ -123,6 +123,7 @@ fun RabbitPressCard(
             ),
         shape = shape,
         color = animatedBg,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, borderBrush)
     ) {
         Column(content = content)
@@ -332,6 +333,7 @@ fun GlassSegmentedControl(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(999.dp),
         color = trackColor,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(
             1.dp,
             if (isDark) ObsidianGlassBorderBrush() else Brush.verticalGradient(
@@ -365,6 +367,7 @@ fun GlassSegmentedControl(
                         .clickable { onSelect(index) },
                     shape = RoundedCornerShape(999.dp),
                     color = bgColor,
+                    contentColor = fgColor,
                     border = if (isSelected && isDark) {
                         BorderStroke(
                             0.8.dp,
@@ -641,6 +644,7 @@ fun EmptyState(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center
             )
             Text(
