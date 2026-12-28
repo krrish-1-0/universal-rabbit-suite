@@ -1,7 +1,7 @@
 {
-    "latest_version":  13,
-    "version_name":  "9.0.0",
-    "apk_url":  "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v9.0.0/UniversalRabbitSuite-v9.0.0-debug.apk",
-    "release_notes":  "Rabbit OS v9.0.0 Flagship Obsidian Glass: Pure carbon-obsidian palette with warm carrot-amber ambient glow, bespoke Canvas hero graphics for Music Studio, 4K Video Cinema, Downloads, and App Spaces, glowing metallic Vinyl hero in Media Studio, LED status indicators in App Spaces and Control Center, smoked glass segmented controls, and floating orange-pill navigation dock.",
+    "latest_version":  14,
+    "version_name":  "9.0.1",
+    "apk_url":  "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v9.0.1/UniversalRabbitSuite-v9.0.1-debug.apk",
+    "release_notes":  "Rabbit OS v9.0.1 Hotfix: Fixed dark/unreadable feature names and labels across all Obsidian Glass cards and headers by providing root LocalContentColor in UniversalBrowserTheme and explicit contentColor on translucent Surfaces.",
     "force_update":  true
 }
