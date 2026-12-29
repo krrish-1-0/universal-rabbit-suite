@@ -1,7 +1,7 @@
 {
-    "latest_version":  15,
-    "version_name":  "9.1.0",
-    "apk_url":  "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v9.1.0/UniversalRabbitSuite-v9.1.0-debug.apk",
-    "release_notes":  "Deep app audit \u0026 repair: offloaded yt-dlp/FFmpeg init off main thread to prevent cold-start ANRs; synced HTTPS-Only GeckoRuntime default with UI; fixed Android 12+ MediaPlaybackService foreground crash risk; hardened VlcMediaPlayerEngine thread-safety \u0026 post-release guards; fixed MediaDownloadEngine concurrency \u0026 URL validation; enforced strict HTTPS trusted-host validation \u0026 stale APK cleanup in AppUpdater; hardened UrlUtils against unsafe schemes; aligned Obsidian Glass modal bottom sheets \u0026 transparent scaffolds; added security \u0026 updater unit tests.",
+    "latest_version":  16,
+    "version_name":  "9.2.0",
+    "apk_url":  "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v9.2.0/UniversalRabbitSuite-v9.2.0-arm64-v8a-debug.apk",
+    "release_notes":  "v9.2.0: Rabbit Volt Obsidian UI/UX overhaul, direct in-app background auto-updater with zero re-downloads, ABI splits (203 MB), predictive back \u0026 GeckoView/VPN/PiP fixes.",
     "force_update":  true
 }
