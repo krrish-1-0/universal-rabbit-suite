@@ -271,8 +271,17 @@ fun BrowserScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 val currentRel = availableUpdate
+                val readyUri = updateDownloadState.readyToInstallUri
                 if (currentRel != null && updateDownloadState.needsInstallPermission && AppUpdater.canInstallPackages(context)) {
-                    startForceDownload(currentRel)
+                    if (readyUri != null) {
+                        updateDownloadState = updateDownloadState.copy(
+                            needsInstallPermission = false,
+                            statusText = "Launching installer…"
+                        )
+                        AppUpdater.installApk(context, readyUri)
+                    } else {
+                        startForceDownload(currentRel)
+                    }
                 } else if (currentRel == null) {
                     scope.launch {
                         when (val res = AppUpdater.check(context)) {
@@ -287,19 +296,12 @@ fun BrowserScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Automatically kick off forced download as soon as an update is detected
+    // Automatically download forced updates in the background immediately upon detection
     LaunchedEffect(availableUpdate?.versionCode) {
         val rel = availableUpdate ?: return@LaunchedEffect
         if (rel.forceUpdate && autoStartedVersionCode != rel.versionCode) {
             autoStartedVersionCode = rel.versionCode
-            if (AppUpdater.canInstallPackages(context)) {
-                startForceDownload(rel)
-            } else {
-                updateDownloadState = AppUpdater.DownloadState(
-                    needsInstallPermission = true,
-                    statusText = "Allow 'Install unknown apps' once so Universal Rabbit Suite can auto-install updates."
-                )
-            }
+            startForceDownload(rel)
         }
     }
 
@@ -773,6 +775,18 @@ fun BrowserScreen(
                 confirmButton = {
                     val readyUri = updateDownloadState.readyToInstallUri
                     when {
+                        readyUri != null && updateDownloadState.needsInstallPermission -> {
+                            Button(onClick = {
+                                val act = with(AppUpdater) { context.findActivity() }
+                                if (act != null && !AppUpdater.canInstallPackages(context)) {
+                                    AppUpdater.openInstallPermissionSettings(act)
+                                } else {
+                                    AppUpdater.installApk(context, readyUri)
+                                }
+                            }) {
+                                Text("Allow & Install")
+                            }
+                        }
                         readyUri != null -> {
                             Button(onClick = { AppUpdater.installApk(context, readyUri) }) {
                                 Text("Install Now")
@@ -805,16 +819,9 @@ fun BrowserScreen(
                         TextButton(onClick = { availableUpdate = null }) {
                             Text("Later")
                         }
-                    } else {
-                        TextButton(
-                            onClick = {
-                                val act = with(AppUpdater) { context.findActivity() }
-                                if (act != null) {
-                                    AppUpdater.openReleasePage(act, release.apkUrl ?: release.pageUrl)
-                                }
-                            }
-                        ) {
-                            Text("Open Download")
+                    } else if (updateDownloadState.readyToInstallUri != null) {
+                        TextButton(onClick = { availableUpdate = null }) {
+                            Text("Close")
                         }
                     }
                 }

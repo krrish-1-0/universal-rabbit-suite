@@ -77,4 +77,21 @@ class AppUpdaterAndSecurityTest {
         assertEquals("socks", cfg.geckoProxyType())
         assertEquals(listOf("example.com", "github.com"), cfg.parsedTargetDomains())
     }
+
+    @Test
+    fun selectBestAbiAssetPrefersMatchingDeviceAbi() {
+        val base = AppUpdater.VERSION_JSON_URL.substringBefore("/main/")
+        val assets = listOf(
+            "UniversalRabbitSuite-v9.2.0-armeabi-v7a-debug.apk" to "$base/v7a.apk",
+            "UniversalRabbitSuite-v9.2.0-arm64-v8a-debug.apk" to "$base/arm64.apk"
+        )
+        val pickedArm64 = AppUpdater.selectBestAbiAsset(assets, listOf("arm64-v8a", "armeabi-v7a"))
+        assertEquals("$base/arm64.apk", pickedArm64?.second)
+
+        val pickedV7 = AppUpdater.selectBestAbiAsset(assets, listOf("armeabi-v7a"))
+        assertEquals("$base/v7a.apk", pickedV7?.second)
+
+        val fallback = AppUpdater.selectBestAbiAsset(assets, listOf("x86_64"))
+        assertEquals("$base/v7a.apk", fallback?.second)
+    }
 }

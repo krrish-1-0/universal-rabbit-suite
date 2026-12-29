@@ -10,10 +10,14 @@
 
 ## 1. Completed So Far (Verified)
 
-### v9.2.0 (build 16) — Rabbit Volt Obsidian UI/UX Upgrade, ABI Splits & Round 2 Deep Audit
-All changes below were verified with `gradle testDebugUnitTest assembleDebug` (**8/8 unit tests passed**, 0 failures, 0 errors, `BUILD SUCCESSFUL`):
+### v9.2.0 (build 16) — Rabbit Volt Obsidian UI/UX Upgrade, Direct In-App Updater, ABI Splits & Round 2 Deep Audit
+All changes below were verified with `gradle testDebugUnitTest assembleDebug` (**9/9 unit tests passed**, 0 failures, 0 errors, `BUILD SUCCESSFUL`):
+- **Direct In-App Updater with Zero Re-Downloads (`util/AppUpdater.kt`, `ui/BrowserScreen.kt`)**
+  - Replaced external `DownloadManager` polling with direct in-app HTTPS streaming download using `HttpURLConnection`, per-hop redirect host validation against trusted GitHub domains, `.tmp` staging, and `PK\x03\x04` ZIP/APK magic header verification.
+  - Added `getCachedValidApk()` check before downloading so if the matching APK is already downloaded and intact locally, it launches the installer directly with **zero re-download** (preserving the current APK across permission prompts/retries and deleting only older stale APKs).
+  - Added ABI-aware APK selection (`selectBestAbiAsset()` and `apk_urls` map support in `version.json`) and removed the external `"Open Download"` redirect button from forced update dialogs so the entire update flow stays in-app.
 - **APK Size Optimization (`app/build.gradle.kts`, `publish_release.ps1`)**
-  - Replaced `ndk.abiFilters` with `splits { abi { isEnable = true; reset(); include("arm64-v8a", "armeabi-v7a"); isUniversalApk = false } }` to dramatically cut APK size (removing unused `x86` and `x86_64` native libraries from phone builds) and updated `publish_release.ps1` to publish `app-arm64-v8a-debug.apk`.
+  - Replaced `ndk.abiFilters` with `splits { abi { isEnable = true; reset(); include("arm64-v8a", "armeabi-v7a"); isUniversalApk = false } }` — cut `app-arm64-v8a-debug.apk` from **619 MB → 202.7 MB** (67% smaller).
 - **Rabbit Volt Obsidian Theme & WCAG-AA Contrast (`data/AppearanceStore.kt`, `ui/theme/Theme.kt`, `ui/shell/SuiteDestination.kt`, `ui/apps/AppsRootScreen.kt`)**
   - Added `AccentPreset.RABBIT_VOLT` (`#C8F526` Volt Lime on `#0C0E12`/`#14161B` Obsidian Dark with `#111408` `onPrimary`, and WCAG-AA `#4A6300` Olive Volt on Light surfaces) matching the 10-screen Rabbit reference design.
   - Replaced hardcoded `CarrotEmberDeep` / dark-brown text in `SuiteBottomNavBar` and `RabbitHome` with dynamic `MaterialTheme.colorScheme.primary` / `onPrimary`.

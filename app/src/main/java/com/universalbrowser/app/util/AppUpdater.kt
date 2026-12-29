@@ -1,11 +1,11 @@
 package com.universalbrowser.app.util
 
 import android.app.Activity
-import android.app.DownloadManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
@@ -14,12 +14,13 @@ import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -30,6 +31,9 @@ object AppUpdater {
         "https://raw.githubusercontent.com/$UPDATE_REPO/main/version.json"
     private const val RELEASE_API =
         "https://api.github.com/repos/$UPDATE_REPO/releases/latest"
+    private const val MAX_REDIRECTS = 5
+    private const val MAX_APK_BYTES = 350L * 1024L * 1024L
+    private const val DOWNLOAD_BUFFER_BYTES = 64 * 1024
     private val TRUSTED_UPDATE_HOSTS = setOf(
         "github.com",
         "objects.githubusercontent.com",
@@ -37,7 +41,8 @@ object AppUpdater {
         "raw.githubusercontent.com"
     )
 
-    private var activePollJob: Job? = null
+    @Volatile
+    private var activeDownloadJob: Job? = null
 
     fun isTrustedUpdateUrl(rawUrl: String?): Boolean {
         if (rawUrl.isNullOrBlank()) return false
@@ -46,6 +51,42 @@ object AppUpdater {
             parsed.protocol.equals("https", ignoreCase = true) &&
                 parsed.host.lowercase(Locale.US) in TRUSTED_UPDATE_HOSTS
         }.getOrDefault(false)
+    }
+
+    /**
+     * Validates that a downloaded file starts with the ZIP/APK magic header (PK\x03\x04).
+     */
+    fun hasApkZipHeader(file: File): Boolean {
+        if (!file.exists() || !file.isFile || file.length() < 4L) return false
+        return runCatching {
+            val header = ByteArray(4)
+            val read = FileInputStream(file).use { it.read(header) }
+            read == 4 &&
+                header[0] == 0x50.toByte() &&
+                header[1] == 0x4B.toByte() &&
+                header[2] == 0x03.toByte() &&
+                header[3] == 0x04.toByte()
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Picks the best APK asset name/URL for the current device CPU ABI.
+     */
+    fun selectBestAbiAsset(
+        assets: List<Pair<String, String>>,
+        supportedAbis: List<String> = Build.SUPPORTED_ABIS.toList()
+    ): Pair<String, String>? {
+        val apkAssets = assets.filter { it.first.endsWith(".apk", ignoreCase = true) }
+        if (apkAssets.isEmpty()) return null
+        for (abi in supportedAbis) {
+            val match = apkAssets.firstOrNull { (name, _) ->
+                name.contains(abi, ignoreCase = true)
+            }
+            if (match != null) return match
+        }
+        return apkAssets.firstOrNull { (name, _) ->
+            name.contains("universal", ignoreCase = true)
+        } ?: apkAssets.first()
     }
 
     data class Release(
@@ -64,7 +105,8 @@ object AppUpdater {
         val statusText: String = "",
         val errorMessage: String? = null,
         val needsInstallPermission: Boolean = false,
-        val readyToInstallUri: Uri? = null
+        val readyToInstallUri: Uri? = null,
+        val cachedWithoutRedownload: Boolean = false
     )
 
     sealed class CheckResult {
@@ -124,14 +166,26 @@ object AppUpdater {
                 return CheckResult.Failed("version.json returned HTTP ${connection.responseCode}")
             }
             val rawBody = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            // Strip UTF-8 BOM if present so org.json.JSONObject never fails
             val body = rawBody.trimStart('\uFEFF').trim()
             val json = JSONObject(body)
 
             val latestCode = json.optInt("latest_version", -1)
             val versionName = json.optString("version_name")
                 .ifBlank { if (latestCode > 0) "Build $latestCode" else "" }
-            val apkUrl = json.optString("apk_url").takeIf { it.isNotBlank() }
+
+            // Support optional ABI-specific URL map ("apk_urls": {"arm64-v8a": "...", ...})
+            val abiUrls = json.optJSONObject("apk_urls")
+            var resolvedApkUrl: String? = null
+            if (abiUrls != null) {
+                for (abi in Build.SUPPORTED_ABIS) {
+                    val candidate = abiUrls.optString(abi).takeIf { it.isNotBlank() }
+                    if (candidate != null) {
+                        resolvedApkUrl = candidate
+                        break
+                    }
+                }
+            }
+            val apkUrl = resolvedApkUrl ?: json.optString("apk_url").takeIf { it.isNotBlank() }
             val notes = json.optString("release_notes").ifBlank { json.optString("notes") }
             val forceUpdate = json.optBoolean("force_update", true)
             val installedCode = currentVersionCode(context)
@@ -192,28 +246,27 @@ object AppUpdater {
             if (compareVersions(latest, currentVersion(context)) <= 0) {
                 return CheckResult.UpToDate
             }
-            var apkUrl: String? = null
-            var assetName = ""
+            val assetPairs = mutableListOf<Pair<String, String>>()
             val assets = json.optJSONArray("assets")
             if (assets != null) {
                 for (i in 0 until assets.length()) {
                     val asset = assets.getJSONObject(i)
                     val name = asset.optString("name")
-                    if (name.endsWith(".apk", ignoreCase = true)) {
-                        apkUrl = asset.optString("browser_download_url")
-                        assetName = name
-                        break
+                    val dlUrl = asset.optString("browser_download_url")
+                    if (name.endsWith(".apk", ignoreCase = true) && dlUrl.isNotBlank()) {
+                        assetPairs.add(name to dlUrl)
                     }
                 }
             }
+            val best = selectBestAbiAsset(assetPairs)
             CheckResult.Available(
                 Release(
                     versionCode = currentVersionCode(context) + 1,
                     version = latest,
                     notes = json.optString("body"),
-                    apkUrl = apkUrl,
+                    apkUrl = best?.second,
                     pageUrl = json.optString("html_url"),
-                    assetName = assetName,
+                    assetName = best?.first.orEmpty(),
                     forceUpdate = true
                 )
             )
@@ -238,6 +291,31 @@ object AppUpdater {
         }
     }
 
+    private fun safeAssetFileName(release: Release): String =
+        release.assetName
+            .ifBlank { "UniversalRabbitSuite-${release.version}.apk" }
+            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+
+    private fun updatesDirectory(context: Context): File {
+        val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "updates")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
+    /**
+     * Checks whether the APK for this release is already downloaded and intact locally,
+     * so we never force a duplicate re-download.
+     */
+    fun getCachedValidApk(context: Context, release: Release): File? {
+        val targetFile = File(updatesDirectory(context), safeAssetFileName(release))
+        if (!hasApkZipHeader(targetFile)) return null
+        val archiveInfo = runCatching {
+            context.packageManager.getPackageArchiveInfo(targetFile.absolutePath, 0)
+        }.getOrNull() ?: return null
+        val archiveCode = PackageInfoCompat.getLongVersionCode(archiveInfo).toInt()
+        return if (archiveCode >= release.versionCode || release.versionCode <= 0) targetFile else null
+    }
+
     fun downloadAndInstall(
         activity: Activity,
         release: Release,
@@ -245,112 +323,147 @@ object AppUpdater {
         onStateChange: ((DownloadState) -> Unit)? = null
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
+
+        val appContext = activity.applicationContext
+        val safeName = safeAssetFileName(release)
+        val updatesDir = updatesDirectory(appContext)
+        val targetFile = File(updatesDir, safeName)
+
+        // Reuse valid already-downloaded APK immediately — zero re-download!
+        val cached = getCachedValidApk(appContext, release)
+        if (cached != null) {
+            if (!canInstallPackages(activity)) {
+                onStateChange?.invoke(
+                    DownloadState(
+                        isDownloading = false,
+                        progressPercent = 100,
+                        needsInstallPermission = true,
+                        cachedWithoutRedownload = true,
+                        statusText = "Update is already downloaded. Allow 'Install unknown apps' to install directly."
+                    )
+                )
+                openInstallPermissionSettings(activity)
+                return
+            }
+            val apkUri = runCatching { fileProviderUri(appContext, cached) }.getOrNull()
+            if (apkUri != null) {
+                onStateChange?.invoke(
+                    DownloadState(
+                        isDownloading = false,
+                        progressPercent = 100,
+                        readyToInstallUri = apkUri,
+                        cachedWithoutRedownload = true,
+                        statusText = "Already downloaded (no re-download needed). Launching installer…"
+                    )
+                )
+                installApk(appContext, apkUri)
+                return
+            }
+        }
+
         val url = release.apkUrl
         if (url.isNullOrBlank()) {
-            openReleasePage(activity, release.pageUrl)
-            return
-        }
-        if (!isTrustedUpdateUrl(url)) {
-            val msg = "Blocked untrusted update URL. Please update from the official GitHub Releases page."
-            onStateChange?.invoke(DownloadState(isDownloading = false, errorMessage = msg))
-            Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
-            return
-        }
-        if (!canInstallPackages(activity)) {
             onStateChange?.invoke(
                 DownloadState(
                     isDownloading = false,
-                    needsInstallPermission = true,
-                    statusText = "Allow 'Install unknown apps' for Universal Rabbit Suite, then return here."
+                    errorMessage = "No APK download URL found for this release."
                 )
             )
-            Toast.makeText(
-                activity,
-                "Allow Universal Rabbit Suite to install updates, then return to app",
-                Toast.LENGTH_LONG
-            ).show()
-            openInstallPermissionSettings(activity)
             return
         }
-
-        val safeName = release.assetName
-            .ifBlank { "UniversalRabbitSuite-${release.version}.apk" }
-            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
-
-        val updatesDir = File(activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "updates")
-        if (!updatesDir.exists()) {
-            updatesDir.mkdirs()
-        } else {
-            // Remove stale APKs from prior updates so storage doesn't bloat.
-            updatesDir.listFiles()
-                ?.filter { it.isFile && it.name.endsWith(".apk", ignoreCase = true) }
-                ?.forEach { stale -> runCatching { stale.delete() } }
-        }
-        val targetFile = File(updatesDir, safeName)
-
-        val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val request = DownloadManager.Request(Uri.parse(url))
-            .setTitle("Universal Rabbit Suite v${release.version}")
-            .setDescription("Downloading required update…")
-            .setMimeType("application/vnd.android.package-archive")
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalFilesDir(
-                activity,
-                Environment.DIRECTORY_DOWNLOADS,
-                "updates/$safeName"
-            )
-            .setAllowedOverMetered(true)
-            .setAllowedOverRoaming(true)
-
-        val downloadId = runCatching { manager.enqueue(request) }.getOrElse { err ->
-            val msg = "Download failed: ${err.message}"
+        if (!isTrustedUpdateUrl(url)) {
+            val msg = "Blocked untrusted update URL."
             onStateChange?.invoke(DownloadState(isDownloading = false, errorMessage = msg))
             Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
             return
         }
+        // Download proceeds automatically in the background even before install permission is granted,
+        // so the APK is ready for instant 1-tap installation once the user returns from Settings.
 
-        val appContext = activity.applicationContext
+        // Remove only stale APKs from older releases; preserve current partial/target file cleanly.
+        updatesDir.listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".apk", ignoreCase = true) && it.name != safeName }
+            ?.forEach { stale -> runCatching { stale.delete() } }
+
+        val tempFile = File(updatesDir, "$safeName.tmp")
         onStateChange?.invoke(
             DownloadState(
                 isDownloading = true,
                 progressPercent = 0,
-                statusText = "Starting download…"
+                statusText = "Connecting to update server…"
             )
         )
 
-        activePollJob?.cancel()
-        val pollScope = scope ?: CoroutineScope(Dispatchers.IO)
-        activePollJob = pollScope.launch(Dispatchers.IO) {
-            while (isActive) {
-                val query = DownloadManager.Query().setFilterById(downloadId)
-                var done = false
-                runCatching {
-                    manager.query(query)?.use { cursor ->
-                        if (!cursor.moveToFirst()) {
-                            done = true
-                            withContext(Dispatchers.Main) {
-                                onStateChange?.invoke(
-                                    DownloadState(
-                                        isDownloading = false,
-                                        errorMessage = "Download was canceled."
-                                    )
-                                )
-                            }
-                            return@use
+        activeDownloadJob?.cancel()
+        val downloadScope = scope ?: CoroutineScope(Dispatchers.IO)
+        activeDownloadJob = downloadScope.launch(Dispatchers.IO) {
+            var connection: HttpURLConnection? = null
+            try {
+                // Follow HTTPS redirects manually, validating every hop against trusted GitHub hosts.
+                var currentUrl = url
+                var hops = 0
+                while (true) {
+                    if (!isActive) return@launch
+                    if (!isTrustedUpdateUrl(currentUrl)) {
+                        throw SecurityException("Blocked redirect to untrusted host.")
+                    }
+                    connection = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = false
+                        connectTimeout = 20_000
+                        readTimeout = 30_000
+                        useCaches = false
+                        setRequestProperty("User-Agent", "UniversalRabbitSuite/${currentVersion(appContext)}")
+                    }
+                    val code = connection.responseCode
+                    if (code in listOf(301, 302, 303, 307, 308)) {
+                        if (++hops > MAX_REDIRECTS) {
+                            throw IllegalStateException("Too many redirects while downloading update.")
                         }
-                        val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                        val bytesSoFar = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-                        val totalBytes = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-                        val pct = if (totalBytes > 0L) ((bytesSoFar * 100L) / totalBytes).toInt().coerceIn(0, 100) else 0
-                        val dlMb = bytesSoFar / (1024.0 * 1024.0)
-                        val totMb = totalBytes / (1024.0 * 1024.0)
+                        val location = connection.getHeaderField("Location")
+                            ?: throw IllegalStateException("Redirect missing Location header.")
+                        connection.disconnect()
+                        connection = null
+                        currentUrl = URL(URL(currentUrl), location).toString()
+                        continue
+                    }
+                    if (code !in 200..299) {
+                        throw IllegalStateException("Server returned HTTP $code")
+                    }
+                    break
+                }
 
-                        when (status) {
-                            DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> {
+                val totalBytes = connection.contentLengthLong
+                if (totalBytes > MAX_APK_BYTES) {
+                    throw IllegalStateException("Update file exceeds maximum allowed size.")
+                }
+
+                var downloadedBytes = 0L
+                var lastUiUpdateMs = 0L
+                val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
+
+                connection.inputStream.use { input ->
+                    FileOutputStream(tempFile).use { output ->
+                        while (isActive) {
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            downloadedBytes += read
+                            if (downloadedBytes > MAX_APK_BYTES) {
+                                throw IllegalStateException("Update file exceeds maximum allowed size.")
+                            }
+                            output.write(buffer, 0, read)
+
+                            val now = System.currentTimeMillis()
+                            if (now - lastUiUpdateMs >= 150L) {
+                                lastUiUpdateMs = now
+                                val pct = if (totalBytes > 0L) {
+                                    ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                                } else 0
+                                val dlMb = downloadedBytes / (1024.0 * 1024.0)
+                                val totMb = totalBytes / (1024.0 * 1024.0)
                                 val text = if (totalBytes > 0L) {
-                                    String.format(Locale.US, "Downloading… %d%% (%.1f / %.1f MB)", pct, dlMb, totMb)
+                                    String.format(Locale.US, "Downloading in app… %d%% (%.1f / %.1f MB)", pct, dlMb, totMb)
                                 } else {
-                                    "Connecting to GitHub…"
+                                    String.format(Locale.US, "Downloading in app… %.1f MB", dlMb)
                                 }
                                 withContext(Dispatchers.Main) {
                                     onStateChange?.invoke(
@@ -362,51 +475,67 @@ object AppUpdater {
                                     )
                                 }
                             }
-                            DownloadManager.STATUS_SUCCESSFUL -> {
-                                done = true
-                                val apkUri = if (targetFile.exists() && targetFile.length() > 0L) {
-                                    runCatching { fileProviderUri(appContext, targetFile) }.getOrNull()
-                                } else {
-                                    null
-                                } ?: runCatching { manager.getUriForDownloadedFile(downloadId) }.getOrNull()
-
-                                withContext(Dispatchers.Main) {
-                                    if (apkUri != null) {
-                                        onStateChange?.invoke(
-                                            DownloadState(
-                                                isDownloading = false,
-                                                progressPercent = 100,
-                                                statusText = "Download complete. Launching installer…",
-                                                readyToInstallUri = apkUri
-                                            )
-                                        )
-                                        installApk(appContext, apkUri)
-                                    } else {
-                                        onStateChange?.invoke(
-                                            DownloadState(
-                                                isDownloading = false,
-                                                errorMessage = "Could not open downloaded APK file."
-                                            )
-                                        )
-                                    }
-                                }
-                            }
-                            DownloadManager.STATUS_FAILED -> {
-                                done = true
-                                withContext(Dispatchers.Main) {
-                                    onStateChange?.invoke(
-                                        DownloadState(
-                                            isDownloading = false,
-                                            errorMessage = "Download failed. Check your connection and retry."
-                                        )
-                                    )
-                                }
-                            }
                         }
+                        output.flush()
                     }
                 }
-                if (done) break
-                delay(400L)
+
+                if (!isActive) return@launch
+
+                if (!hasApkZipHeader(tempFile)) {
+                    runCatching { tempFile.delete() }
+                    throw IllegalStateException("Downloaded update file is corrupted or incomplete.")
+                }
+
+                if (targetFile.exists()) {
+                    runCatching { targetFile.delete() }
+                }
+                if (!tempFile.renameTo(targetFile)) {
+                    tempFile.copyTo(targetFile, overwrite = true)
+                    runCatching { tempFile.delete() }
+                }
+
+                val apkUri = runCatching { fileProviderUri(appContext, targetFile) }.getOrNull()
+                    ?: throw IllegalStateException("Could not prepare APK for installation.")
+
+                val hasPerm = canInstallPackages(appContext)
+                withContext(Dispatchers.Main) {
+                    if (hasPerm) {
+                        onStateChange?.invoke(
+                            DownloadState(
+                                isDownloading = false,
+                                progressPercent = 100,
+                                readyToInstallUri = apkUri,
+                                needsInstallPermission = false,
+                                statusText = "Ready to install. Launching installer…"
+                            )
+                        )
+                        installApk(appContext, apkUri)
+                    } else {
+                        onStateChange?.invoke(
+                            DownloadState(
+                                isDownloading = false,
+                                progressPercent = 100,
+                                readyToInstallUri = apkUri,
+                                needsInstallPermission = true,
+                                statusText = "Downloaded & ready! Tap 'Allow & Install' once to install immediately."
+                            )
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                runCatching { if (tempFile.exists()) tempFile.delete() }
+                val msg = e.message?.ifBlank { null } ?: "In-app download failed. Please retry."
+                withContext(Dispatchers.Main) {
+                    onStateChange?.invoke(
+                        DownloadState(
+                            isDownloading = false,
+                            errorMessage = msg
+                        )
+                    )
+                }
+            } finally {
+                connection?.disconnect()
             }
         }
     }
@@ -428,7 +557,7 @@ object AppUpdater {
         runCatching { context.startActivity(intent) }.onFailure {
             Toast.makeText(
                 context,
-                "Allow Universal Rabbit Suite to install unknown apps, then tap Install again",
+                "Allow Universal Rabbit Suite to install unknown apps, then tap Install Now",
                 Toast.LENGTH_LONG
             ).show()
         }
