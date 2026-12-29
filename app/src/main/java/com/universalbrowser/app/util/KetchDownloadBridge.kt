@@ -1,8 +1,6 @@
 package com.universalbrowser.app.util
 
 import android.content.Context
-import android.media.MediaScannerConnection
-import android.os.Environment
 import com.ketch.DownloadConfig
 import com.ketch.Ketch
 import com.ketch.NotificationConfig
@@ -17,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 data class LiveDownloadTask(
     val id: Int,
@@ -29,7 +28,8 @@ data class LiveDownloadTask(
     val speedBytesPerSec: Float,
     val etaSeconds: Long = 0L,
     val status: Status,
-    val failureReason: String = ""
+    val failureReason: String = "",
+    val publishedPath: String? = null
 ) {
     val kindFolder: String
         get() = when (fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
@@ -42,7 +42,7 @@ data class LiveDownloadTask(
 class KetchDownloadBridge(context: Context) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val scanned = LinkedHashSet<Int>()
+    private val publishedById = ConcurrentHashMap<Int, String>()
 
     private val ketch: Ketch = Ketch.builder()
         .setNotificationConfig(
@@ -70,6 +70,18 @@ class KetchDownloadBridge(context: Context) {
                     val downloaded = (model.total.coerceAtLeast(0L) * model.progress) / 100L
                     val remaining = (model.total - downloaded).coerceAtLeast(0L)
                     val eta = if (speedBps > 1f && remaining > 0L) (remaining / speedBps).toLong() else 0L
+
+                    // Publish completed staged downloads to MediaStore.Downloads (API 29+)
+                    // or legacy public Downloads once, never writing raw public paths directly.
+                    if (model.status == Status.SUCCESS && !publishedById.containsKey(model.id)) {
+                        val stagedFile = runCatching { File(model.path, model.fileName) }.getOrNull()
+                        if (stagedFile != null && stagedFile.exists() && stagedFile.length() > 0L) {
+                            val kind = resolveMediaKind(model.fileName)
+                            val published = RabbitStorage.publish(appContext, stagedFile, kind)
+                            publishedById[model.id] = published
+                        }
+                    }
+
                     LiveDownloadTask(
                         id = model.id,
                         fileName = model.fileName,
@@ -81,49 +93,37 @@ class KetchDownloadBridge(context: Context) {
                         speedBytesPerSec = speedBps,
                         etaSeconds = eta,
                         status = model.status,
-                        failureReason = model.failureReason
+                        failureReason = model.failureReason,
+                        publishedPath = publishedById[model.id]
                     )
                 }.sortedByDescending { it.id }
 
                 _tasks.value = mapped
-
-                mapped.filter { it.status == Status.SUCCESS && !scanned.contains(it.id) }
-                    .forEach { task ->
-                        scanned.add(task.id)
-                        val file = runCatching { File(task.path, task.fileName) }.getOrNull()
-                        if (file != null && file.exists()) {
-                            runCatching {
-                                MediaScannerConnection.scanFile(
-                                    appContext,
-                                    arrayOf(file.absolutePath),
-                                    arrayOf(RabbitStorage.guessMime(task.fileName)),
-                                    null
-                                )
-                            }
-                        }
-                    }
             }
         }
     }
 
-    fun getPublicDownloadDir(kind: RabbitMediaKind = RabbitMediaKind.FILE): String {
-        val base = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        val dir = File(base, "${RabbitStorage.ROOT_FOLDER}/${kind.folder}")
-        if (!dir.exists()) dir.mkdirs()
-        return dir.absolutePath
-    }
-
-    fun enqueue(url: String, fileName: String, kind: RabbitMediaKind? = null): Int {
-        val safeName = fileName.replace(Regex("[\\\\/:*?\"<>|]"), "_")
-            .ifBlank { "download_${System.currentTimeMillis()}" }
-        val resolvedKind = kind ?: when (safeName.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
+    private fun resolveMediaKind(fileName: String): RabbitMediaKind =
+        when (fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
             "mp4", "mkv", "webm", "m4v", "mov" -> RabbitMediaKind.VIDEO
             "mp3", "m4a", "aac", "ogg", "wav", "flac", "opus" -> RabbitMediaKind.AUDIO
             else -> RabbitMediaKind.FILE
         }
+
+    /**
+     * Stages active downloads in app-private external storage (scoped-storage safe on API 29-36),
+     * then publishes completed files into MediaStore.Downloads via RabbitStorage.publish().
+     */
+    fun getStagingDownloadDir(kind: RabbitMediaKind = RabbitMediaKind.FILE): String =
+        RabbitStorage.workingDir(appContext, kind).absolutePath
+
+    fun enqueue(url: String, fileName: String, kind: RabbitMediaKind? = null): Int {
+        val safeName = fileName.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            .ifBlank { "download_${System.currentTimeMillis()}" }
+        val resolvedKind = kind ?: resolveMediaKind(safeName)
         return ketch.download(
             url = url,
-            path = getPublicDownloadDir(resolvedKind),
+            path = getStagingDownloadDir(resolvedKind),
             fileName = safeName
         )
     }
@@ -132,5 +132,8 @@ class KetchDownloadBridge(context: Context) {
     fun resume(id: Int) = ketch.resume(id)
     fun cancel(id: Int) = ketch.cancel(id)
     fun retry(id: Int) = ketch.retry(id)
-    fun clear(id: Int) = ketch.clearDb(id)
+    fun clear(id: Int) {
+        publishedById.remove(id)
+        ketch.clearDb(id)
+    }
 }

@@ -94,6 +94,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.universalbrowser.app.core.permissions.MediaAccessLevel
 import com.universalbrowser.app.core.permissions.PermissionManager
 import com.universalbrowser.app.media.VlcMediaPlayerEngine
 import com.universalbrowser.app.ui.designsystem.EmptyState
@@ -186,13 +187,24 @@ fun RabbitVideoScreen(
     var folderMode by remember { mutableStateOf(false) }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
     var activeVideo by remember { mutableStateOf<LocalVideoItem?>(null) }
-    var hasVideoPermission by remember { mutableStateOf(PermissionManager.hasMediaPermissions(context)) }
+    var videoAccessLevel by remember { mutableStateOf(PermissionManager.videoAccessLevel(context)) }
+    val hasVideoPermission = videoAccessLevel != MediaAccessLevel.DENIED
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                videoAccessLevel = PermissionManager.videoAccessLevel(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val videoPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
-        PermissionManager.markRequested(context, PermissionManager.mediaPermissions())
-        hasVideoPermission = PermissionManager.hasMediaPermissions(context)
-        if (hasVideoPermission) {
+        PermissionManager.markRequested(context, PermissionManager.videoPermissions())
+        videoAccessLevel = PermissionManager.videoAccessLevel(context)
+        if (videoAccessLevel != MediaAccessLevel.DENIED) {
             scope.launch { videos = scanDeviceVideos(context) }
         }
     }
@@ -267,7 +279,7 @@ fun RabbitVideoScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "${videos.size} local videos • VLC Engine",
+                    text = if (videoAccessLevel == MediaAccessLevel.PARTIAL) "${videos.size} selected videos • Partial access" else "${videos.size} local videos • VLC Engine",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -275,7 +287,7 @@ fun RabbitVideoScreen(
                     if (hasVideoPermission) {
                         scope.launch { videos = scanDeviceVideos(context) }
                     } else {
-                        videoPermissionLauncher.launch(PermissionManager.mediaPermissions())
+                        videoPermissionLauncher.launch(PermissionManager.videoPermissions())
                     }
                 }) {
                     Icon(Icons.Default.Refresh, contentDescription = "Rescan videos")
@@ -286,9 +298,9 @@ fun RabbitVideoScreen(
                 EmptyState(
                     icon = Icons.Default.VideoLibrary,
                     title = "Video access required",
-                    message = PermissionManager.rationale(),
-                    primaryLabel = "Allow access",
-                    onPrimaryClick = { videoPermissionLauncher.launch(PermissionManager.mediaPermissions()) },
+                    message = PermissionManager.videoRationale(),
+                    primaryLabel = "Allow video access",
+                    onPrimaryClick = { videoPermissionLauncher.launch(PermissionManager.videoPermissions()) },
                     secondaryLabel = "Open settings",
                     onSecondaryClick = { PermissionManager.openAppSettings(context) },
                     modifier = Modifier.weight(1f)

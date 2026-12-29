@@ -69,11 +69,13 @@ import com.universalbrowser.app.BuildConfig
 import com.universalbrowser.app.browser.BrowserUiState
 import com.universalbrowser.app.core.capability.CapabilityRegistry
 import com.universalbrowser.app.core.capability.CapabilityStatus
+import com.universalbrowser.app.core.permissions.MediaAccessLevel
 import com.universalbrowser.app.core.permissions.PermissionManager
 import com.universalbrowser.app.ui.designsystem.BentoIconBadge
 import com.universalbrowser.app.ui.designsystem.ConfirmDialog
 import com.universalbrowser.app.ui.designsystem.ExplanationRow
 import com.universalbrowser.app.ui.designsystem.InfoBanner
+import com.universalbrowser.app.ui.designsystem.RabbitInfoCard
 import com.universalbrowser.app.ui.designsystem.RabbitPressCard
 import com.universalbrowser.app.ui.designsystem.SectionHeader
 import com.universalbrowser.app.ui.designsystem.StatusBadge
@@ -415,7 +417,13 @@ fun MoreRootScreen(
 
             MoreSubpage.PERMISSIONS -> {
                 val notifGranted = PermissionManager.hasNotificationPermission(context)
-                val mediaGranted = PermissionManager.hasMediaPermissions(context)
+                val audioGranted = PermissionManager.hasAudioReadAccess(context)
+                val videoLevel = PermissionManager.videoAccessLevel(context)
+                val videoStatusText = when (videoLevel) {
+                    MediaAccessLevel.FULL -> "Full access"
+                    MediaAccessLevel.PARTIAL -> "Selected videos"
+                    MediaAccessLevel.DENIED -> "Not granted"
+                }
                 LazyColumn(
                     modifier = modifier.fillMaxSize(),
                     contentPadding = PaddingValues(16.dp),
@@ -424,7 +432,7 @@ fun MoreRootScreen(
                     item { SubpageHeader("Permissions & Transparency") { subpage = MoreSubpage.OVERVIEW } }
                     item {
                         InfoBanner(
-                            text = "Tabs, history, bookmarks, Quick Notes, themes, and privacy stats stay strictly on your device."
+                            text = "Local tabs, history, bookmarks, Quick Notes, and themes stay on this device. Websites, proxies, and update checks connect directly to their external servers."
                         )
                     }
                     item {
@@ -436,16 +444,23 @@ fun MoreRootScreen(
                     }
                     item {
                         PermissionStatusCard(
-                            title = "Audio & Video access",
-                            status = if (mediaGranted) "Granted" else "Not granted",
-                            reason = "Used when scanning local music and videos in Media Studio."
+                            title = "Local audio access",
+                            status = if (audioGranted) "Granted" else "Not granted",
+                            reason = "Requested separately only when scanning local music in Library."
+                        )
+                    }
+                    item {
+                        PermissionStatusCard(
+                            title = "Local video access",
+                            status = videoStatusText,
+                            reason = "Requested separately for local videos; supports Android 14+ selected-video access."
                         )
                     }
                     item {
                         PermissionStatusCard(
                             title = "Downloads storage",
                             status = "Downloads/RabbitBrowser",
-                            reason = "Completed media downloads are saved cleanly to your Downloads folder."
+                            reason = "Completed downloads are published through Android MediaStore to Downloads/RabbitBrowser."
                         )
                     }
                     item {
@@ -495,9 +510,7 @@ fun MoreRootScreen(
                     }
                     item { SectionHeader("Feature Status Ledger") }
                     items(CapabilityRegistry.all, key = { it.id }) { cap ->
-                        RabbitPressCard(
-                            onClick = {},
-                            reduceMotion = reduceMotion,
+                        RabbitInfoCard(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -693,8 +706,7 @@ private fun PermissionStatusCard(
     status: String,
     reason: String
 ) {
-    RabbitPressCard(
-        onClick = {},
+    RabbitInfoCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

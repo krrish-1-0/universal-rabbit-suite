@@ -1,5 +1,8 @@
 package com.universalbrowser.app
 
+import android.Manifest
+import com.universalbrowser.app.core.permissions.PermissionManager
+import com.universalbrowser.app.core.profile.ProfileSessionFactory
 import com.universalbrowser.app.data.AccentPreset
 import com.universalbrowser.app.data.ProxyConfig
 import com.universalbrowser.app.data.ThemeMode
@@ -7,8 +10,10 @@ import com.universalbrowser.app.util.AppUpdater
 import com.universalbrowser.app.util.UrlUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class AppUpdaterAndSecurityTest {
 
@@ -79,7 +84,7 @@ class AppUpdaterAndSecurityTest {
     }
 
     @Test
-    fun selectBestAbiAssetPrefersMatchingDeviceAbi() {
+    fun selectBestAbiAssetMatchesExactOrUniversalAndRejectsIncompatibleAbi() {
         val base = AppUpdater.VERSION_JSON_URL.substringBefore("/main/")
         val assets = listOf(
             "UniversalRabbitSuite-v9.2.0-armeabi-v7a-debug.apk" to "$base/v7a.apk",
@@ -91,7 +96,73 @@ class AppUpdaterAndSecurityTest {
         val pickedV7 = AppUpdater.selectBestAbiAsset(assets, listOf("armeabi-v7a"))
         assertEquals("$base/v7a.apk", pickedV7?.second)
 
-        val fallback = AppUpdater.selectBestAbiAsset(assets, listOf("x86_64"))
-        assertEquals("$base/v7a.apk", fallback?.second)
+        // Never pick an arbitrary incompatible ABI
+        val incompatible = AppUpdater.selectBestAbiAsset(assets, listOf("x86_64"))
+        assertNull(incompatible)
+
+        // Universal APK is accepted when no ABI-specific match exists
+        val withUniversal = assets + ("UniversalRabbitSuite-v9.2.0-universal.apk" to "$base/universal.apk")
+        val pickedUniversal = AppUpdater.selectBestAbiAsset(withUniversal, listOf("x86_64"))
+        assertEquals("$base/universal.apk", pickedUniversal?.second)
+    }
+
+    @Test
+    fun sha256AndZipHeaderValidationWorkOnFiles() {
+        val tmp = File.createTempFile("rabbit_test_", ".apk")
+        try {
+            tmp.writeBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x00, 0x01))
+            assertTrue(AppUpdater.hasApkZipHeader(tmp))
+            assertEquals(
+                AppUpdater.sha256Hex(byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x00, 0x01)),
+                AppUpdater.sha256Hex(tmp)
+            )
+
+            tmp.writeBytes(byteArrayOf(0x00, 0x00, 0x00, 0x00))
+            assertFalse(AppUpdater.hasApkZipHeader(tmp))
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    @Test
+    fun permissionManagerSeparatesAudioAndVideoByApiLevel() {
+        // Android 13 (API 33)
+        val audio33 = PermissionManager.audioPermissions(sdkInt = 33).toSet()
+        val video33 = PermissionManager.videoPermissions(sdkInt = 33).toSet()
+        assertEquals(setOf(Manifest.permission.READ_MEDIA_AUDIO), audio33)
+        assertEquals(setOf(Manifest.permission.READ_MEDIA_VIDEO), video33)
+        assertFalse(audio33.contains(Manifest.permission.READ_MEDIA_VIDEO))
+        assertFalse(video33.contains(Manifest.permission.READ_MEDIA_AUDIO))
+
+        // Android 14+ (API 34) adds partial visual media access for video only
+        val audio34 = PermissionManager.audioPermissions(sdkInt = 34).toSet()
+        val video34 = PermissionManager.videoPermissions(sdkInt = 34).toSet()
+        assertEquals(setOf(Manifest.permission.READ_MEDIA_AUDIO), audio34)
+        assertEquals(
+            setOf(
+                Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+            ),
+            video34
+        )
+
+        // Legacy Android 12 (API 32)
+        assertEquals(
+            setOf(Manifest.permission.READ_EXTERNAL_STORAGE),
+            PermissionManager.audioPermissions(sdkInt = 32).toSet()
+        )
+        assertEquals(
+            setOf(Manifest.permission.READ_EXTERNAL_STORAGE),
+            PermissionManager.videoPermissions(sdkInt = 32).toSet()
+        )
+    }
+
+    @Test
+    fun profileSessionFactoryBuildsDistinctContextIds() {
+        assertEquals("profile_main", ProfileSessionFactory.normalizeProfileId(""))
+        assertEquals("profile_main", ProfileSessionFactory.normalizeProfileId("default"))
+        assertEquals("work", ProfileSessionFactory.normalizeProfileId("work"))
+        assertEquals("profile_main", ProfileSessionFactory.buildContextId("profile_main", null))
+        assertEquals("work__app_mail", ProfileSessionFactory.buildContextId("work", "mail"))
     }
 }

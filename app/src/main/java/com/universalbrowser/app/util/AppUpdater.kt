@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -23,6 +25,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
 
 object AppUpdater {
@@ -70,7 +73,29 @@ object AppUpdater {
     }
 
     /**
+     * Computes lowercase hex SHA-256 digest of a file.
+     */
+    fun sha256Hex(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
+        FileInputStream(file).use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read == -1) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    fun sha256Hex(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+
+    /**
      * Picks the best APK asset name/URL for the current device CPU ABI.
+     * Never falls back to an arbitrary incompatible ABI asset.
      */
     fun selectBestAbiAsset(
         assets: List<Pair<String, String>>,
@@ -84,9 +109,12 @@ object AppUpdater {
             }
             if (match != null) return match
         }
+        val knownAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
         return apkAssets.firstOrNull { (name, _) ->
-            name.contains("universal", ignoreCase = true)
-        } ?: apkAssets.first()
+            val lower = name.lowercase(Locale.US)
+            val hasAbiTag = knownAbis.any { lower.contains(it) }
+            !hasAbiTag && (lower.contains("-universal") || lower.contains("_universal") || lower.endsWith("universal.apk"))
+        }
     }
 
     data class Release(
@@ -96,7 +124,10 @@ object AppUpdater {
         val apkUrl: String?,
         val pageUrl: String,
         val assetName: String,
-        val forceUpdate: Boolean = true
+        val forceUpdate: Boolean = false,
+        val sha256: String? = null,
+        val expectedBytes: Long? = null,
+        val expectedPackageName: String? = null
     )
 
     data class DownloadState(
@@ -173,21 +204,45 @@ object AppUpdater {
             val versionName = json.optString("version_name")
                 .ifBlank { if (latestCode > 0) "Build $latestCode" else "" }
 
-            // Support optional ABI-specific URL map ("apk_urls": {"arm64-v8a": "...", ...})
+            // Support optional ABI-specific URL / SHA-256 / size maps
             val abiUrls = json.optJSONObject("apk_urls")
+            val abiHashes = json.optJSONObject("apk_sha256")
+            val abiSizes = json.optJSONObject("apk_sizes")
+            var matchedAbi: String? = null
             var resolvedApkUrl: String? = null
             if (abiUrls != null) {
                 for (abi in Build.SUPPORTED_ABIS) {
                     val candidate = abiUrls.optString(abi).takeIf { it.isNotBlank() }
                     if (candidate != null) {
+                        matchedAbi = abi
                         resolvedApkUrl = candidate
                         break
                     }
                 }
+                if (resolvedApkUrl == null) {
+                    val universal = abiUrls.optString("universal").takeIf { it.isNotBlank() }
+                    if (universal != null) {
+                        matchedAbi = "universal"
+                        resolvedApkUrl = universal
+                    }
+                }
             }
-            val apkUrl = resolvedApkUrl ?: json.optString("apk_url").takeIf { it.isNotBlank() }
+            val apkUrl = resolvedApkUrl ?: if (abiUrls == null) {
+                json.optString("apk_url").takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+            if (apkUrl == null) {
+                return CheckResult.Failed("No compatible APK available for this device architecture.")
+            }
+
+            val sha256 = (matchedAbi?.let { abiHashes?.optString(it)?.takeIf(String::isNotBlank) })
+                ?: json.optString("sha256").takeIf { it.isNotBlank() }
+            val expectedBytes = (matchedAbi?.let { abiSizes?.optLong(it, -1L)?.takeIf { s -> s > 0L } })
+                ?: json.optLong("expected_bytes", -1L).takeIf { it > 0L }
+            val expectedPackageName = json.optString("package_name").takeIf { it.isNotBlank() }
             val notes = json.optString("release_notes").ifBlank { json.optString("notes") }
-            val forceUpdate = json.optBoolean("force_update", true)
+            val forceUpdate = json.optBoolean("force_update", false)
             val installedCode = currentVersionCode(context)
 
             val isNewer = when {
@@ -201,20 +256,23 @@ object AppUpdater {
             }
 
             val assetName = apkUrl
-                ?.substringAfterLast("/")
-                ?.substringBefore("?")
-                ?.takeIf { it.endsWith(".apk", ignoreCase = true) }
+                .substringAfterLast("/")
+                .substringBefore("?")
+                .takeIf { it.endsWith(".apk", ignoreCase = true) }
                 ?: "UniversalRabbitSuite-v$versionName.apk"
 
             CheckResult.Available(
                 Release(
-                    versionCode = if (latestCode > 0) latestCode else installedCode + 1,
+                    versionCode = latestCode,
                     version = versionName.ifBlank { latestCode.toString() },
                     notes = notes,
                     apkUrl = apkUrl,
                     pageUrl = "https://github.com/$UPDATE_REPO/releases/latest",
                     assetName = assetName,
-                    forceUpdate = forceUpdate
+                    forceUpdate = forceUpdate,
+                    sha256 = sha256,
+                    expectedBytes = expectedBytes,
+                    expectedPackageName = expectedPackageName
                 )
             )
         } catch (e: Exception) {
@@ -259,15 +317,16 @@ object AppUpdater {
                 }
             }
             val best = selectBestAbiAsset(assetPairs)
+                ?: return CheckResult.Failed("No compatible APK found for this device architecture.")
             CheckResult.Available(
                 Release(
-                    versionCode = currentVersionCode(context) + 1,
+                    versionCode = -1,
                     version = latest,
                     notes = json.optString("body"),
-                    apkUrl = best?.second,
+                    apkUrl = best.second,
                     pageUrl = json.optString("html_url"),
-                    assetName = best?.first.orEmpty(),
-                    forceUpdate = true
+                    assetName = best.first,
+                    forceUpdate = false
                 )
             )
         } catch (e: Exception) {
@@ -302,18 +361,113 @@ object AppUpdater {
         return dir
     }
 
+    @Suppress("DEPRECATION")
+    private fun extractSignerDigests(info: PackageInfo): Set<String> {
+        val digests = LinkedHashSet<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = info.signingInfo
+            if (signingInfo != null) {
+                val signers = if (signingInfo.hasMultipleSigners()) {
+                    signingInfo.apkContentsSigners
+                } else {
+                    signingInfo.signingCertificateHistory
+                }
+                signers?.forEach { sig -> digests.add(sha256Hex(sig.toByteArray())) }
+            }
+        }
+        if (digests.isEmpty()) {
+            info.signatures?.forEach { sig -> digests.add(sha256Hex(sig.toByteArray())) }
+        }
+        return digests
+    }
+
+    @Suppress("DEPRECATION")
+    private fun installedSignerDigests(context: Context): Set<String> = runCatching {
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
+        val info = context.packageManager.getPackageInfo(context.packageName, flags)
+        extractSignerDigests(info)
+    }.getOrDefault(emptySet())
+
     /**
-     * Checks whether the APK for this release is already downloaded and intact locally,
+     * Verifies APK structure, optional byte size, optional SHA-256 digest, package ID,
+     * exact versionCode (when specified), and signing certificate match against the installed app.
+     */
+    @Suppress("DEPRECATION")
+    fun verifyApkIntegrity(context: Context, file: File, release: Release): Result<Unit> {
+        if (!hasApkZipHeader(file)) {
+            return Result.failure(IllegalStateException("Downloaded update file is corrupted or incomplete."))
+        }
+        release.expectedBytes?.let { expected ->
+            if (expected > 0L && file.length() != expected) {
+                return Result.failure(IllegalStateException("Update file size does not match release metadata."))
+            }
+        }
+        release.sha256?.trim()?.takeIf { it.isNotEmpty() }?.let { expectedHash ->
+            val actualHash = runCatching { sha256Hex(file) }.getOrNull()
+            if (actualHash == null || !actualHash.equals(expectedHash, ignoreCase = true)) {
+                return Result.failure(SecurityException("Update SHA-256 verification failed."))
+            }
+        }
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
+        val archiveInfo = runCatching {
+            context.packageManager.getPackageArchiveInfo(file.absolutePath, flags)
+        }.getOrNull() ?: return Result.failure(IllegalStateException("Could not parse downloaded APK package info."))
+
+        val expectedPkg = release.expectedPackageName?.takeIf { it.isNotBlank() } ?: context.packageName
+        if (archiveInfo.packageName != expectedPkg) {
+            return Result.failure(
+                SecurityException("Update package ID (${archiveInfo.packageName}) does not match $expectedPkg.")
+            )
+        }
+
+        val archiveCode = PackageInfoCompat.getLongVersionCode(archiveInfo).toInt()
+        val installedCode = currentVersionCode(context)
+        if (release.versionCode > 0 && archiveCode != release.versionCode) {
+            return Result.failure(
+                SecurityException("Update versionCode ($archiveCode) does not match expected ${release.versionCode}.")
+            )
+        }
+        if (archiveCode <= installedCode) {
+            return Result.failure(
+                SecurityException("Update versionCode ($archiveCode) is not newer than installed ($installedCode).")
+            )
+        }
+
+        val installedSigners = installedSignerDigests(context)
+        val archiveSigners = extractSignerDigests(archiveInfo)
+        if (installedSigners.isNotEmpty()) {
+            if (archiveSigners.isEmpty() || installedSigners.intersect(archiveSigners).isEmpty()) {
+                return Result.failure(
+                    SecurityException("Update signing certificate does not match the installed app.")
+                )
+            }
+        }
+
+        return Result.success(Unit)
+    }
+
+    /**
+     * Checks whether the APK for this release is already downloaded and verified locally,
      * so we never force a duplicate re-download.
      */
     fun getCachedValidApk(context: Context, release: Release): File? {
         val targetFile = File(updatesDirectory(context), safeAssetFileName(release))
-        if (!hasApkZipHeader(targetFile)) return null
-        val archiveInfo = runCatching {
-            context.packageManager.getPackageArchiveInfo(targetFile.absolutePath, 0)
-        }.getOrNull() ?: return null
-        val archiveCode = PackageInfoCompat.getLongVersionCode(archiveInfo).toInt()
-        return if (archiveCode >= release.versionCode || release.versionCode <= 0) targetFile else null
+        if (!targetFile.exists()) return null
+        val check = verifyApkIntegrity(context, targetFile, release)
+        return if (check.isSuccess) {
+            targetFile
+        } else {
+            runCatching { targetFile.delete() }
+            null
+        }
     }
 
     fun downloadAndInstall(
@@ -339,7 +493,7 @@ object AppUpdater {
                         progressPercent = 100,
                         needsInstallPermission = true,
                         cachedWithoutRedownload = true,
-                        statusText = "Update is already downloaded. Allow 'Install unknown apps' to install directly."
+                        statusText = "Update is already downloaded and verified. Allow 'Install unknown apps' to continue."
                     )
                 )
                 openInstallPermissionSettings(activity)
@@ -353,7 +507,7 @@ object AppUpdater {
                         progressPercent = 100,
                         readyToInstallUri = apkUri,
                         cachedWithoutRedownload = true,
-                        statusText = "Already downloaded (no re-download needed). Launching installer…"
+                        statusText = "Already downloaded & verified. Opening Android installer…"
                     )
                 )
                 installApk(appContext, apkUri)
@@ -366,7 +520,7 @@ object AppUpdater {
             onStateChange?.invoke(
                 DownloadState(
                     isDownloading = false,
-                    errorMessage = "No APK download URL found for this release."
+                    errorMessage = "No compatible APK download URL found for this release."
                 )
             )
             return
@@ -377,8 +531,6 @@ object AppUpdater {
             Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
             return
         }
-        // Download proceeds automatically in the background even before install permission is granted,
-        // so the APK is ready for instant 1-tap installation once the user returns from Settings.
 
         // Remove only stale APKs from older releases; preserve current partial/target file cleanly.
         updatesDir.listFiles()
@@ -482,9 +634,21 @@ object AppUpdater {
 
                 if (!isActive) return@launch
 
-                if (!hasApkZipHeader(tempFile)) {
+                withContext(Dispatchers.Main) {
+                    onStateChange?.invoke(
+                        DownloadState(
+                            isDownloading = true,
+                            progressPercent = 100,
+                            statusText = "Verifying APK integrity and signature…"
+                        )
+                    )
+                }
+
+                val verification = verifyApkIntegrity(appContext, tempFile, release)
+                if (verification.isFailure) {
                     runCatching { tempFile.delete() }
-                    throw IllegalStateException("Downloaded update file is corrupted or incomplete.")
+                    throw verification.exceptionOrNull()
+                        ?: SecurityException("APK integrity verification failed.")
                 }
 
                 if (targetFile.exists()) {
@@ -507,7 +671,7 @@ object AppUpdater {
                                 progressPercent = 100,
                                 readyToInstallUri = apkUri,
                                 needsInstallPermission = false,
-                                statusText = "Ready to install. Launching installer…"
+                                statusText = "Verified & ready. Opening Android installer…"
                             )
                         )
                         installApk(appContext, apkUri)
@@ -518,7 +682,7 @@ object AppUpdater {
                                 progressPercent = 100,
                                 readyToInstallUri = apkUri,
                                 needsInstallPermission = true,
-                                statusText = "Downloaded & ready! Tap 'Allow & Install' once to install immediately."
+                                statusText = "Verified & ready! Tap 'Allow & Install' to open Android installer."
                             )
                         )
                     }

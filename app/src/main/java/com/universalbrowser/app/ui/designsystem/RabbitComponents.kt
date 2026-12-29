@@ -131,6 +131,36 @@ fun RabbitPressCard(
 }
 
 @Composable
+fun RabbitInfoCard(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(22.dp),
+    accentBorderColor: Color? = null,
+    containerColor: Color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val borderBrush = when {
+        accentBorderColor != null -> ObsidianGlassBorderBrush(tint = accentBorderColor, strong = false)
+        isDark -> ObsidianGlassBorderBrush(tint = null, strong = false)
+        else -> Brush.verticalGradient(
+            listOf(
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+            )
+        )
+    }
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = containerColor,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, borderBrush)
+    ) {
+        Column(content = content)
+    }
+}
+
+@Composable
 fun StatusLedDot(
     color: Color,
     active: Boolean = true,

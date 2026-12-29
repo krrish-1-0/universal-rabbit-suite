@@ -126,12 +126,22 @@ fun RabbitMusicScreen(
     var selectedGroup by remember { mutableStateOf<String?>(null) }
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    var hasAudioPermission by remember { mutableStateOf(PermissionManager.hasMediaPermissions(context)) }
+    var hasAudioPermission by remember { mutableStateOf(PermissionManager.hasAudioReadAccess(context)) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                hasAudioPermission = PermissionManager.hasAudioReadAccess(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val audioPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
-        PermissionManager.markRequested(context, PermissionManager.mediaPermissions())
-        hasAudioPermission = PermissionManager.hasMediaPermissions(context)
+        PermissionManager.markRequested(context, PermissionManager.audioPermissions())
+        hasAudioPermission = PermissionManager.hasAudioReadAccess(context)
         if (hasAudioPermission) onScanMusic()
     }
     var nowPlayingExpanded by remember { mutableStateOf(false) }
@@ -321,9 +331,9 @@ fun RabbitMusicScreen(
                         EmptyState(
                             icon = Icons.Default.MusicNote,
                             title = "Audio access required",
-                            message = "Private on-device scanning only",
-                            primaryLabel = "Allow access",
-                            onPrimaryClick = { audioPermissionLauncher.launch(PermissionManager.mediaPermissions()) },
+                            message = PermissionManager.audioRationale(),
+                            primaryLabel = "Allow audio access",
+                            onPrimaryClick = { audioPermissionLauncher.launch(PermissionManager.audioPermissions()) },
                             secondaryLabel = "Open settings",
                             onSecondaryClick = { PermissionManager.openAppSettings(context) },
                             heroContent = {

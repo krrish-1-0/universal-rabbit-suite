@@ -1,4 +1,4 @@
-// Brave-level network adblocker, YouTube filterResponseData stripper, media sniffer & proxy router
+// Static ad/tracker host filter (beta), YouTube response cleaner, media sniffer & proxy router
 let shieldEnabled = true;
 let fingerprintProtection = true;
 let backgroundPlayEnabled = true;
@@ -67,7 +67,7 @@ browser.runtime.onMessage.addListener((msg) => {
   }
 });
 
-// 1. Brave-level EasyList / EasyPrivacy / Peter Lowe's / AdGuard domain blocklist
+// 1. Static finite ad/tracker domain blocklist (beta - not a full EasyList/AdGuard subscription)
 const BLOCKED_HOSTS = [
   "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com",
   "pagead2.googlesyndication.com", "tpc.googlesyndication.com", "google-analytics.com",

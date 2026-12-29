@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.universalbrowser.app.core.capability.CapabilityRegistry
 import com.universalbrowser.app.ui.designsystem.BentoIconBadge
 import com.universalbrowser.app.ui.theme.BraveShieldGreen
 import com.universalbrowser.app.ui.theme.NeonCyan
@@ -93,36 +94,38 @@ private data class TourStep(
     val accent: Color
 )
 
-private val RabbitOsTourSteps = listOf(
+private val RabbitOsTourSteps: List<TourStep> = listOf(
     TourStep(
-        title = "Spatial Bento Command Center",
+        title = "Browse Home & Shields",
         badge = "BROWSE",
-        description = "Launch searches, jump between open tabs, control your playing music, and check live shield stats right from one clean Home dashboard.",
-        tip = "Tap the glowing Shields pill at the top anytime to toggle ad & tracker blocking.",
+        description = CapabilityRegistry.byId("browse.gecko")?.userSummary
+            ?: "Search, tabs, private tabs, history, bookmarks, and find in page.",
+        tip = "Tap the Shields pill at the top to toggle tracking protection and static ad cleanup (beta).",
         icon = Icons.Rounded.Explore,
         accent = NeonCyan
     ),
     TourStep(
-        title = "Offline Music & 4K VLC Cinema",
-        badge = "MEDIA STUDIO",
-        description = "Stream or play local music with equalizer animations, watch 4K videos with swipe brightness/volume gestures & PiP, and catch web downloads.",
-        tip = "Use the floating bottom dock to switch smoothly between Browse, Library, Apps, and Control.",
+        title = "Local Music, Video & Downloads",
+        badge = "MEDIA LIBRARY",
+        description = "Play local audio files with sleep timer controls, watch local videos or network streams in libVLC, and save supported downloads to Downloads/RabbitBrowser.",
+        tip = "Audio and video permissions are requested separately only when you open each library.",
         icon = Icons.Rounded.LibraryMusic,
         accent = NeonPink
     ),
     TourStep(
-        title = "Standalone Web Apps & Containers",
+        title = "Web Apps & Isolated Containers",
         badge = "APP SPACES",
-        description = "Turn any website into a clean full-screen web app, or run separate accounts side-by-side inside isolated cookie containers.",
-        tip = "Pin your favorite web apps directly to your Android home screen in one tap.",
+        description = CapabilityRegistry.byId("apps.web_containers")?.userSummary
+            ?: "Keep separate cookies and site storage for websites inside Rabbit (not native Android app cloning).",
+        tip = "Pin your favorite web apps to your Android home screen or switch profiles anytime.",
         icon = Icons.Rounded.Apps,
         accent = NeonViolet
     ),
     TourStep(
-        title = "Control Center & Auto-Updates",
+        title = "Control Center & Verified Updates",
         badge = "CONTROL",
-        description = "Toggle Shields and HTTPS-Only instantly, customize your theme and aurora wallpaper, and stay up to date automatically.",
-        tip = "Everything stays on your device—no cloud tracking, no account required.",
+        description = "Manage Shields, HTTPS-Only mode, WireGuard tunnels, experimental browser proxy settings, themes, and in-app update downloads with Android installer confirmation.",
+        tip = "No Rabbit account required. Local browsing data stays on this device; websites, proxies, and update checks connect directly to their servers.",
         icon = Icons.Rounded.Shield,
         accent = BraveShieldGreen
     )
@@ -162,7 +165,7 @@ fun FeatureTourOverlay(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = {}
+                    onClick = onDismiss
                 )
                 .statusBarsPadding()
                 .navigationBarsPadding()
@@ -207,7 +210,7 @@ fun FeatureTourOverlay(
                                 color = step.accent.copy(alpha = 0.18f)
                             ) {
                                 Text(
-                                    text = "RABBIT OS • ${currentStep + 1}/$totalSteps",
+                                    text = "RABBIT SUITE • ${currentStep + 1}/$totalSteps",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = step.accent,
                                     fontWeight = FontWeight.Bold,
