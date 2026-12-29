@@ -35,10 +35,13 @@ import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -183,8 +186,8 @@ fun RabbitHomeDashboard(
                         .background(
                             Brush.linearGradient(
                                 listOf(
-                                    (if (uiState.isPrivateMode) BravePurple else primary).copy(alpha = 0.90f),
-                                    (if (uiState.isPrivateMode) Color(0xFF5B21B6) else CarrotEmberDeep).copy(alpha = 0.95f)
+                                    (if (uiState.isPrivateMode) BravePurple else primary).copy(alpha = 0.95f),
+                                    (if (uiState.isPrivateMode) Color(0xFF5B21B6) else primary.copy(alpha = 0.78f))
                                 )
                             )
                         ),
@@ -229,6 +232,131 @@ fun RabbitHomeDashboard(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     onClick = onOpenAppearance
                 )
+            }
+        }
+
+        // 1b. Reference Status Pill Strip (Profile / Private Session + Shield On / Screen Shield)
+        val activeProfileName = remember(uiState.profiles, uiState.activeProfileId) {
+            uiState.profiles.firstOrNull { it.id == uiState.activeProfileId }?.name ?: "Personal"
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = RabbitShapes.pill,
+                color = if (uiState.isPrivateMode) {
+                    BravePurple.copy(alpha = 0.22f)
+                } else if (isDark) {
+                    Color(0xFF1C1F26)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (uiState.isPrivateMode) BravePurple.copy(alpha = 0.55f)
+                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = if (uiState.isPrivateMode) Icons.Rounded.VisibilityOff else Icons.Rounded.Person,
+                        contentDescription = null,
+                        tint = if (uiState.isPrivateMode) BravePurple else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = if (uiState.isPrivateMode) "Private Session" else activeProfileName,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (uiState.isPrivateMode) Color(0xFFE9DDFF) else MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            Surface(
+                shape = RabbitShapes.pill,
+                color = when {
+                    uiState.isPrivateMode -> Color(0xFF202430)
+                    uiState.shieldEnabled -> primary
+                    else -> MaterialTheme.colorScheme.surfaceVariant
+                },
+                border = if (uiState.isPrivateMode) {
+                    BorderStroke(1.dp, primary.copy(alpha = 0.50f))
+                } else null,
+                modifier = Modifier.clickable(onClick = onOpenShields)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = if (uiState.isPrivateMode) Icons.Rounded.Lock else Icons.Rounded.Shield,
+                        contentDescription = null,
+                        tint = when {
+                            uiState.isPrivateMode -> primary
+                            uiState.shieldEnabled -> MaterialTheme.colorScheme.onPrimary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = when {
+                            uiState.isPrivateMode -> "Screen Shield On"
+                            uiState.shieldEnabled -> "Shield On"
+                            else -> "Shield Off"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = when {
+                            uiState.isPrivateMode -> primary
+                            uiState.shieldEnabled -> MaterialTheme.colorScheme.onPrimary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+            }
+        }
+
+        if (uiState.isPrivateMode) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RabbitShapes.card,
+                color = Color(0xCC19152B),
+                contentColor = Color(0xFFF3EEFF),
+                border = BorderStroke(1.dp, BravePurple.copy(alpha = 0.45f))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VisibilityOff,
+                        contentDescription = null,
+                        tint = BravePurple,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Text(
+                        text = "Local session isolation active",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFF6F2FF)
+                    )
+                    Text(
+                        text = "Browsing history, cookies, and tracker data are cleared upon closing this session. Screenshots are blocked.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFC7BDE0)
+                    )
+                }
             }
         }
 
@@ -314,7 +442,7 @@ fun RabbitHomeDashboard(
                             Brush.linearGradient(
                                 listOf(
                                     if (uiState.isPrivateMode) BravePurple else primary,
-                                    if (uiState.isPrivateMode) Color(0xFF6D28D9) else CarrotEmberDeep
+                                    if (uiState.isPrivateMode) Color(0xFF6D28D9) else primary.copy(alpha = 0.85f)
                                 )
                             )
                         )
@@ -329,7 +457,7 @@ fun RabbitHomeDashboard(
                     Icon(
                         imageVector = if (hasQuery) Icons.AutoMirrored.Rounded.ArrowForward else Icons.Rounded.Search,
                         contentDescription = "Search or Go",
-                        tint = Color(0xFF140904),
+                        tint = if (uiState.isPrivateMode) Color.White else MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(19.dp)
                     )
                 }

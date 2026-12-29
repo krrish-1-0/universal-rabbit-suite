@@ -2,13 +2,13 @@ param(
     [Parameter(Mandatory = $true)][int]$VersionCode,
     [Parameter(Mandatory = $true)][string]$VersionName,
     [string]$Notes = "Bug fixes and improvements",
-    [string]$ApkPath = "app\build\outputs\apk\debug\app-debug.apk"
+    [string]$ApkPath = "app\build\outputs\apk\debug\app-arm64-v8a-debug.apk"
 )
 
 $ErrorActionPreference = "Stop"
 $Repo = "krrish-1-0/universal-rabbit-suite"
 $Tag = "v$VersionName"
-$AssetName = "UniversalRabbitSuite-$Tag-debug.apk"
+$AssetName = "UniversalRabbitSuite-$Tag-arm64-v8a-debug.apk"
 
 if (-not (Test-Path $ApkPath)) {
     throw "APK not found at $ApkPath. Run .\build_apk.bat or 'gradle assembleDebug' first."

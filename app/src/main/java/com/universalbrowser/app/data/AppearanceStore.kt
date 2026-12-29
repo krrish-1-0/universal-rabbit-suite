@@ -24,6 +24,7 @@ enum class AccentPreset(
     val primary: Color,
     val secondary: Color
 ) {
+    RABBIT_VOLT("rabbit_volt", "Rabbit Volt", Color(0xFF4A6300), Color(0xFFC8F526)),
     BRAVE_EMBER("brave_ember", "Carrot", Color(0xFFC4511B), Color(0xFFFF8A4C)),
     CYBER_NEON("cyber_neon", "Ocean Blue", Color(0xFF2563EB), Color(0xFF60A5FA)),
     ROYAL_AMETHYST("royal_amethyst", "Amethyst", Color(0xFF6D48D6), Color(0xFF986FF0)),
@@ -33,7 +34,7 @@ enum class AccentPreset(
 
     companion object {
         fun fromId(id: String?): AccentPreset =
-            entries.firstOrNull { it.id == id } ?: BRAVE_EMBER
+            entries.firstOrNull { it.id == id } ?: RABBIT_VOLT
     }
 }
 
@@ -66,8 +67,8 @@ enum class UrlBarStyle(
 }
 
 data class AppearanceConfig(
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val accentPreset: AccentPreset = AccentPreset.BRAVE_EMBER,
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val accentPreset: AccentPreset = AccentPreset.RABBIT_VOLT,
     val wallpaperPreset: WallpaperPreset = WallpaperPreset.AURORA_MESH,
     val urlBarStyle: UrlBarStyle = UrlBarStyle.FLOATING,
     val showPrivacyStats: Boolean = true,
@@ -82,7 +83,7 @@ class AppearanceStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun load(): AppearanceConfig = AppearanceConfig(
-        themeMode = ThemeMode.fromId(prefs.getString(KEY_THEME_MODE, null)),
+        themeMode = ThemeMode.fromId(prefs.getString(KEY_THEME_MODE, ThemeMode.DARK.id)),
         accentPreset = AccentPreset.fromId(prefs.getString(KEY_ACCENT_PRESET, null)),
         wallpaperPreset = WallpaperPreset.fromId(prefs.getString(KEY_WALLPAPER_PRESET, null)),
         urlBarStyle = UrlBarStyle.fromId(prefs.getString(KEY_URL_BAR_STYLE, null)),
@@ -111,8 +112,8 @@ class AppearanceStore(context: Context) {
 
     fun resetAppearance(current: AppearanceConfig): AppearanceConfig {
         val reset = current.copy(
-            themeMode = ThemeMode.SYSTEM,
-            accentPreset = AccentPreset.BRAVE_EMBER,
+            themeMode = ThemeMode.DARK,
+            accentPreset = AccentPreset.RABBIT_VOLT,
             wallpaperPreset = WallpaperPreset.AURORA_MESH,
             urlBarStyle = UrlBarStyle.FLOATING,
             showPrivacyStats = true,

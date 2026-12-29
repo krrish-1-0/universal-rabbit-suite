@@ -120,7 +120,7 @@ fun SuiteBottomNavBar(
                     label = "navDockScale_${dest.name}"
                 )
                 val contentColor by animateColorAsState(
-                    targetValue = if (isSelected) Color(0xFF140904) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                     animationSpec = tween(200),
                     label = "navDockContent_${dest.name}"
                 )
@@ -130,13 +130,13 @@ fun SuiteBottomNavBar(
                         .shadow(
                             elevation = 10.dp,
                             shape = RoundedCornerShape(999.dp),
-                            ambientColor = primary.copy(alpha = 0.55f),
-                            spotColor = primary.copy(alpha = 0.65f)
+                            ambientColor = primary.copy(alpha = 0.45f),
+                            spotColor = primary.copy(alpha = 0.55f)
                         )
                         .clip(RoundedCornerShape(999.dp))
                         .background(
                             Brush.horizontalGradient(
-                                listOf(primary, CarrotEmberDeep)
+                                listOf(primary, primary.copy(alpha = 0.88f))
                             )
                         )
                 } else {

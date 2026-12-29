@@ -13,6 +13,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -51,15 +53,23 @@ data class WireGuardStatus(
 
 class RabbitVpnManager(private val context: Context) {
 
+    @Volatile
     private var goBackend: GoBackend? = null
     private val _status = MutableStateFlow(WireGuardStatus())
     val status: StateFlow<WireGuardStatus> = _status.asStateFlow()
+
+    private fun getOrCreateBackend(): GoBackend {
+        goBackend?.let { return it }
+        return synchronized(this) {
+            goBackend ?: GoBackend(context.applicationContext).also { goBackend = it }
+        }
+    }
 
     private val tunnel = object : Tunnel {
         override fun getName(): String = "RabbitWireGuard"
         override fun onStateChange(newState: Tunnel.State) {
             val isUp = newState == Tunnel.State.UP
-            _status.value = _status.value.copy(isUp = isUp)
+            _status.update { it.copy(isUp = isUp) }
         }
     }
 
@@ -68,9 +78,7 @@ class RabbitVpnManager(private val context: Context) {
     suspend fun connectWireGuard(confText: String): Result<VpnProbeResult> =
         withContext(Dispatchers.IO) {
             val result = runCatching {
-                val backend = goBackend ?: GoBackend(context.applicationContext).also {
-                    goBackend = it
-                }
+                val backend = getOrCreateBackend()
                 val config = Config.parse(BufferedReader(StringReader(confText)))
                 backend.setState(tunnel, Tunnel.State.UP, config)
 
@@ -78,46 +86,52 @@ class RabbitVpnManager(private val context: Context) {
                 if (!probe.ok) {
                     runCatching { backend.setState(tunnel, Tunnel.State.DOWN, null) }
                     val err = probe.error ?: "Tunnel handshake failed to reach verification endpoint"
-                    _status.value = WireGuardStatus(isUp = false, lastError = err)
+                    _status.update { WireGuardStatus(isUp = false, lastError = err) }
                     throw IllegalStateException(err)
                 }
 
                 val stats = runCatching { backend.getStatistics(tunnel) }.getOrNull()
-                _status.value = WireGuardStatus(
-                    isUp = true,
-                    rxBytes = stats?.totalRx() ?: 0L,
-                    txBytes = stats?.totalTx() ?: 0L,
-                    verifiedIp = probe.ip,
-                    verifiedCountry = probe.country,
-                    latencyMs = probe.latencyMs,
-                    lastError = null
-                )
+                _status.update {
+                    WireGuardStatus(
+                        isUp = true,
+                        rxBytes = stats?.totalRx() ?: 0L,
+                        txBytes = stats?.totalTx() ?: 0L,
+                        verifiedIp = probe.ip,
+                        verifiedCountry = probe.country,
+                        latencyMs = probe.latencyMs,
+                        lastError = null
+                    )
+                }
                 probe
             }
 
             result.exceptionOrNull()?.let { th ->
-                _status.value = _status.value.copy(
-                    isUp = false,
-                    lastError = th.message ?: "WireGuard error"
-                )
+                _status.update {
+                    it.copy(
+                        isUp = false,
+                        lastError = th.message ?: "WireGuard error"
+                    )
+                }
             }
             result
         }
 
     suspend fun disconnectWireGuard() = withContext(Dispatchers.IO) {
         runCatching { goBackend?.setState(tunnel, Tunnel.State.DOWN, null) }
-        _status.value = WireGuardStatus(isUp = false)
+        _status.update { WireGuardStatus(isUp = false) }
     }
 
     suspend fun refreshStats() = withContext(Dispatchers.IO) {
         val backend = goBackend ?: return@withContext
         val isUp = runCatching { backend.getState(tunnel) == Tunnel.State.UP }.getOrDefault(false)
         val stats = if (isUp) runCatching { backend.getStatistics(tunnel) }.getOrNull() else null
-        _status.value = _status.value.copy(
-            isUp = isUp,
-            rxBytes = stats?.totalRx() ?: 0L,
-            txBytes = stats?.totalTx() ?: 0L
-        )
+        _status.update {
+            it.copy(
+                isUp = isUp,
+                rxBytes = stats?.totalRx() ?: 0L,
+                txBytes = stats?.totalTx() ?: 0L
+            )
+        }
     }
 
     suspend fun probeConnection(
@@ -147,6 +161,7 @@ class RabbitVpnManager(private val context: Context) {
         timeoutMs: Int = 4500
     ): Pair<FreeProxyNode, VpnProbeResult>? = withContext(Dispatchers.IO) {
         for (node in nodes) {
+            if (!isActive) return@withContext null
             val probe = probeProxyDirect(
                 proxyHost = node.host,
                 proxyPort = node.port,

@@ -358,7 +358,15 @@ fun BrowserScreen(
         }
     }
 
-    BackHandler(enabled = !inPipMode) {
+    val hasInAppBackAction = activeSheet != ActiveSheet.NONE ||
+        uiState.findInPageQuery != null ||
+        uiState.workspace != ActiveWorkspace.BROWSER ||
+        activeDestination != SuiteDestination.BROWSE ||
+        uiState.activeSuiteApp != SuiteApp.BROWSER ||
+        uiState.canGoBack ||
+        !isHome
+
+    BackHandler(enabled = !inPipMode && hasInAppBackAction) {
         when {
             activeSheet != ActiveSheet.NONE -> activeSheet = ActiveSheet.NONE
             uiState.findInPageQuery != null -> viewModel.closeFindInPage()
@@ -518,9 +526,12 @@ fun BrowserScreen(
                                                     },
                                                     update = { gv ->
                                                         if (gv.session !== viewModel.geckoSession) {
-                                                            gv.releaseSession()
+                                                            runCatching { gv.releaseSession() }
                                                             gv.setSession(viewModel.geckoSession)
                                                         }
+                                                    },
+                                                    onRelease = { gv ->
+                                                        runCatching { gv.releaseSession() }
                                                     },
                                                     modifier = Modifier.fillMaxSize()
                                                 )

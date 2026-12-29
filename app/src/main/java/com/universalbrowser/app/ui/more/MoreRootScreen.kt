@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -163,6 +166,66 @@ fun MoreRootScreen(
                         }
                     }
 
+                    // Universal Shield Hero Ring Card (Reference Screen 08)
+                    item {
+                        val ringAccent = if (uiState.shieldEnabled) primary else MaterialTheme.colorScheme.outline
+                        RabbitPressCard(
+                            onClick = { onToggleShield(!uiState.shieldEnabled) },
+                            reduceMotion = reduceMotion,
+                            selected = uiState.shieldEnabled,
+                            accentBorderColor = if (uiState.shieldEnabled) primary else null,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(68.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        drawCircle(
+                                            color = ringAccent.copy(alpha = 0.14f),
+                                            radius = size.minDimension / 2f
+                                        )
+                                        drawCircle(
+                                            color = ringAccent,
+                                            radius = (size.minDimension / 2f) - 4.dp.toPx(),
+                                            style = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round)
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.Shield,
+                                        contentDescription = null,
+                                        tint = ringAccent,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (uiState.shieldEnabled) "Protected" else "Shield Paused",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (uiState.shieldEnabled) {
+                                            "${uiState.privacyStats.totalTrackersBlocked} trackers blocked • Tap to toggle"
+                                        } else {
+                                            "Tap to enable tracker & ad blocking"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // 2-Column Flagship Quick-Toggle Bento Row (Shields & HTTPS-Only with glowing LEDs)
                     item {
                         Row(
@@ -174,7 +237,7 @@ fun MoreRootScreen(
                                 status = if (uiState.shieldEnabled) "ACTIVE" else "OFF",
                                 icon = Icons.Rounded.Shield,
                                 active = uiState.shieldEnabled,
-                                accent = BraveShieldGreen,
+                                accent = primary,
                                 reduceMotion = reduceMotion,
                                 onClick = { onToggleShield(!uiState.shieldEnabled) },
                                 modifier = Modifier.weight(1f)

@@ -1222,8 +1222,32 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun clearAllBrowsingData() {
-        app.getGeckoRuntime().storageController.clearData(StorageController.ClearFlags.ALL)
-        _uiState.update { it.copy(history = historyStore.clearAll()) }
+        // Close all active GeckoSessions before clearData() so open sessions cannot re-accumulate cleared cookies/storage.
+        managedTabs.forEach { tab ->
+            runCatching { if (tab.session.isOpen) tab.session.close() }
+        }
+        managedTabs.clear()
+        synchronized(pendingBlockedHosts) { pendingBlockedHosts.clear() }
+        runCatching {
+            app.getGeckoRuntime().storageController.clearData(StorageController.ClearFlags.ALL)
+        }
+        val cleanTab = createManagedTab(
+            isPrivate = false,
+            initialUrl = "universal://home",
+            profileId = _uiState.value.activeProfileId,
+            contextId = resolveActiveProfileContextId()
+        )
+        managedTabs.add(cleanTab)
+        activeTabIndex = 0
+        _uiState.update {
+            it.copy(
+                history = historyStore.clearAll(),
+                recentBlockedHosts = emptyList(),
+                findInPageQuery = null,
+                findMatchesCount = 0
+            )
+        }
+        syncActiveTabToUi(bumpSessionVersion = true)
     }
 
     fun openFindInPage() {
@@ -2274,26 +2298,34 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     override fun onCleared() {
         super.onCleared()
+        MediaSessionBridge.onLocalPlay = null
+        MediaSessionBridge.onLocalPause = null
+        MediaSessionBridge.onLocalNext = null
+        MediaSessionBridge.onLocalPrev = null
+        MediaSessionBridge.onLocalStop = null
+
         sleepTimerJob?.cancel()
         audioTimerJob?.cancel()
         audioProgressJob?.cancel()
         vpnJob?.cancel()
         blockedFlushJob?.cancel()
-        localMediaPlayer?.release()
+        runCatching { localMediaPlayer?.release() }
         localMediaPlayer = null
-        if (vlcEngineLazy.isInitialized()) vlcEngineLazy.value.release()
+        if (vlcEngineLazy.isInitialized()) {
+            runCatching { vlcEngineLazy.value.release() }
+        }
 
         val keepPlaying = _uiState.value.isMediaPlaying && _uiState.value.appearanceConfig.backgroundPlayEnabled
         val activeSession = managedTabs.getOrNull(activeTabIndex)?.session
         if (keepPlaying && activeSession != null && activeSession.isOpen) {
             app.backgroundPlayingSession = activeSession
             managedTabs.forEach { tab ->
-                if (tab.session !== activeSession && tab.session.isOpen) tab.session.close()
+                runCatching { if (tab.session !== activeSession && tab.session.isOpen) tab.session.close() }
             }
         } else {
             MediaPlaybackService.notifyStop(app)
             managedTabs.forEach { tab ->
-                if (tab.session.isOpen) tab.session.close()
+                runCatching { if (tab.session.isOpen) tab.session.close() }
             }
         }
         managedTabs.clear()

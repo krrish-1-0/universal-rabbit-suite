@@ -1,5 +1,8 @@
 package com.universalbrowser.app
 
+import com.universalbrowser.app.data.AccentPreset
+import com.universalbrowser.app.data.ProxyConfig
+import com.universalbrowser.app.data.ThemeMode
 import com.universalbrowser.app.util.AppUpdater
 import com.universalbrowser.app.util.UrlUtils
 import org.junit.Assert.assertEquals
@@ -11,9 +14,9 @@ class AppUpdaterAndSecurityTest {
 
     @Test
     fun compareVersionsHandlesSemverAndSuffixes() {
-        assertTrue(AppUpdater.compareVersions("9.1.0", "9.0.1") > 0)
+        assertTrue(AppUpdater.compareVersions("9.2.0", "9.1.0") > 0)
         assertTrue(AppUpdater.compareVersions("10.0.0", "9.9.9") > 0)
-        assertEquals(0, AppUpdater.compareVersions("9.1.0-debug", "9.1.0+15"))
+        assertEquals(0, AppUpdater.compareVersions("9.2.0-debug", "9.2.0+16"))
         assertTrue(AppUpdater.compareVersions("8.9.9", "9.0.0") < 0)
     }
 
@@ -45,5 +48,33 @@ class AppUpdaterAndSecurityTest {
         assertTrue(UrlUtils.isHomeUrl("universal://home"))
         assertTrue(UrlUtils.isHomeUrl("about:blank"))
         assertFalse(UrlUtils.isHomeUrl(AppUpdater.VERSION_JSON_URL))
+    }
+
+    @Test
+    fun appearancePresetsDefaultToRabbitVoltAndResolveThemeModes() {
+        assertEquals(AccentPreset.RABBIT_VOLT, AccentPreset.fromId(null))
+        assertEquals(AccentPreset.RABBIT_VOLT, AccentPreset.fromId("unknown_preset"))
+        assertEquals(AccentPreset.BRAVE_EMBER, AccentPreset.fromId("brave_ember"))
+        assertEquals(ThemeMode.SYSTEM, ThemeMode.fromId(null))
+        assertEquals(ThemeMode.LIGHT, ThemeMode.fromId("light"))
+        assertEquals(ThemeMode.AMOLED, ThemeMode.fromId("amoled"))
+    }
+
+    @Test
+    fun proxyConfigNormalizesTypesAndParsesTargetDomains() {
+        assertEquals("socks5", ProxyConfig.normalizeType("SOCKS5H"))
+        assertEquals("socks4", ProxyConfig.normalizeType("socks4a"))
+        assertEquals("https", ProxyConfig.normalizeType("HTTPS"))
+        assertEquals("http", ProxyConfig.normalizeType("invalid"))
+
+        val cfg = ProxyConfig(
+            enabled = true,
+            type = "socks5h",
+            host = "127.0.0.1",
+            port = 1080,
+            targetDomains = " Example.COM , , github.com "
+        )
+        assertEquals("socks", cfg.geckoProxyType())
+        assertEquals(listOf("example.com", "github.com"), cfg.parsedTargetDomains())
     }
 }

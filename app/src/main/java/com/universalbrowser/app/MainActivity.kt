@@ -13,6 +13,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +25,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.universalbrowser.app.browser.ActiveWorkspace
 import com.universalbrowser.app.browser.BrowserViewModel
+import com.universalbrowser.app.data.ThemeMode
 import com.universalbrowser.app.ui.BrowserScreen
 import com.universalbrowser.app.ui.theme.UniversalBrowserTheme
 import com.universalbrowser.app.util.ShortcutHelper
@@ -41,6 +44,14 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            val effectiveDarkTheme = when {
+                uiState.isPrivateMode -> true
+                uiState.appearanceConfig.themeMode == ThemeMode.LIGHT -> false
+                uiState.appearanceConfig.themeMode == ThemeMode.DARK ||
+                    uiState.appearanceConfig.themeMode == ThemeMode.AMOLED -> true
+                else -> systemDark
+            }
 
             LaunchedEffect(uiState.isPrivateMode) {
                 if (uiState.isPrivateMode) {
@@ -54,7 +65,8 @@ class MainActivity : ComponentActivity() {
                 uiState.appThemeColor,
                 uiState.workspace,
                 uiState.appearanceConfig.autoAppMode,
-                uiState.currentUrl
+                uiState.currentUrl,
+                effectiveDarkTheme
             ) {
                 val inAppMode = uiState.workspace == ActiveWorkspace.STANDALONE_PWA ||
                     (uiState.appearanceConfig.autoAppMode && uiState.currentUrl.startsWith("http"))
@@ -67,9 +79,17 @@ class MainActivity : ComponentActivity() {
                 window.navigationBarColor = barColor
 
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
-                val lightBars = inAppMode && Color.luminance(tint) > 0.55f
+                val lightBars = if (inAppMode) {
+                    Color.luminance(tint) > 0.55f
+                } else {
+                    !effectiveDarkTheme
+                }
                 controller.isAppearanceLightStatusBars = lightBars
                 controller.isAppearanceLightNavigationBars = lightBars
+            }
+
+            LaunchedEffect(uiState.isMediaPlaying) {
+                updateAutoPipParams(uiState.isMediaPlaying)
             }
 
             LaunchedEffect(uiState.isFullscreenVideo) {
@@ -87,7 +107,8 @@ class MainActivity : ComponentActivity() {
 
             UniversalBrowserTheme(
                 accentPreset = uiState.appearanceConfig.accentPreset,
-                themeMode = uiState.appearanceConfig.themeMode
+                themeMode = uiState.appearanceConfig.themeMode,
+                darkTheme = effectiveDarkTheme
             ) {
                 BrowserScreen(
                     viewModel = viewModel,
@@ -141,7 +162,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (!inPipMode && !isChangingConfigurations && viewModel.uiState.value.isMediaPlaying) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
+            !inPipMode &&
+            !isChangingConfigurations &&
+            viewModel.uiState.value.isMediaPlaying
+        ) {
             triggerPictureInPicture()
         }
     }
@@ -154,16 +179,33 @@ class MainActivity : ComponentActivity() {
         inPipMode = isInPictureInPictureMode
     }
 
-    private fun triggerPictureInPicture() {
-        if (isFinishing || isDestroyed ||
+    private fun updateAutoPipParams(isMediaPlaying: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            isFinishing ||
+            isDestroyed ||
             !packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
         ) {
             return
         }
         val params = PictureInPictureParams.Builder()
             .setAspectRatio(Rational(16, 9))
+            .setAutoEnterEnabled(isMediaPlaying)
             .build()
-        runCatching { enterPictureInPictureMode(params) }
+        runCatching { setPictureInPictureParams(params) }
+    }
+
+    private fun triggerPictureInPicture() {
+        if (isFinishing || isDestroyed ||
+            !packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        ) {
+            return
+        }
+        val builder = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(16, 9))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(viewModel.uiState.value.isMediaPlaying)
+        }
+        runCatching { enterPictureInPictureMode(builder.build()) }
     }
 
     private fun extractUrlFromIntent(intent: Intent?): String? {

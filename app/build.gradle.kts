@@ -17,11 +17,16 @@ android {
         applicationId = "com.universalbrowser.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 15
-        versionName = "9.1.0"
+        versionCode = 16
+        versionName = "9.2.0"
+    }
 
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
         }
     }
 
