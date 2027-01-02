@@ -24,6 +24,8 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
@@ -483,7 +485,7 @@ object AppUpdater {
         val updatesDir = updatesDirectory(appContext)
         val targetFile = File(updatesDir, safeName)
 
-        // Reuse valid already-downloaded APK immediately — zero re-download!
+        // Reuse valid already-downloaded APK immediately â€” zero re-download!
         val cached = getCachedValidApk(appContext, release)
         if (cached != null) {
             if (!canInstallPackages(activity)) {
@@ -507,7 +509,7 @@ object AppUpdater {
                         progressPercent = 100,
                         readyToInstallUri = apkUri,
                         cachedWithoutRedownload = true,
-                        statusText = "Already downloaded & verified. Opening Android installer…"
+                        statusText = "Already downloaded & verified. Opening Android installerâ€¦"
                     )
                 )
                 installApk(appContext, apkUri)
@@ -542,7 +544,7 @@ object AppUpdater {
             DownloadState(
                 isDownloading = true,
                 progressPercent = 0,
-                statusText = "Connecting to update server…"
+                statusText = "Connecting to update serverâ€¦"
             )
         )
 
@@ -613,9 +615,9 @@ object AppUpdater {
                                 val dlMb = downloadedBytes / (1024.0 * 1024.0)
                                 val totMb = totalBytes / (1024.0 * 1024.0)
                                 val text = if (totalBytes > 0L) {
-                                    String.format(Locale.US, "Downloading in app… %d%% (%.1f / %.1f MB)", pct, dlMb, totMb)
+                                    String.format(Locale.US, "Downloading in appâ€¦ %d%% (%.1f / %.1f MB)", pct, dlMb, totMb)
                                 } else {
-                                    String.format(Locale.US, "Downloading in app… %.1f MB", dlMb)
+                                    String.format(Locale.US, "Downloading in appâ€¦ %.1f MB", dlMb)
                                 }
                                 withContext(Dispatchers.Main) {
                                     onStateChange?.invoke(
@@ -639,7 +641,7 @@ object AppUpdater {
                         DownloadState(
                             isDownloading = true,
                             progressPercent = 100,
-                            statusText = "Verifying APK integrity and signature…"
+                            statusText = "Verifying APK integrity and signatureâ€¦"
                         )
                     )
                 }
@@ -671,7 +673,7 @@ object AppUpdater {
                                 progressPercent = 100,
                                 readyToInstallUri = apkUri,
                                 needsInstallPermission = false,
-                                statusText = "Verified & ready. Opening Android installer…"
+                                statusText = "Verified & ready. Opening Android installerâ€¦"
                             )
                         )
                         installApk(appContext, apkUri)

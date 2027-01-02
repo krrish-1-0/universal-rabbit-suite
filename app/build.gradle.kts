@@ -17,8 +17,8 @@ android {
         applicationId = "com.universalbrowser.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "9.3.0"
+        versionCode = 19
+        versionName = "9.4.0"
     }
 
     splits {
