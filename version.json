@@ -1,18 +1,18 @@
 {
-  "latest_version": 19,
-  "version_name": "9.4.0",
-  "apk_url": "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v9.4.0/UniversalRabbitSuite-v9.4.0-arm64-v8a-debug.apk",
-  "sha256": "09960e77c493c28c485af37749360245c372b89e8a046a43836f5b3c297d4941",
-  "expected_bytes": 212573179,
-  "apk_urls": {
-    "arm64-v8a": "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v9.4.0/UniversalRabbitSuite-v9.4.0-arm64-v8a-debug.apk"
-  },
-  "apk_sha256": {
-    "arm64-v8a": "09960e77c493c28c485af37749360245c372b89e8a046a43836f5b3c297d4941"
-  },
-  "apk_sizes": {
-    "arm64-v8a": 212573179
-  },
-  "release_notes": "Universal Rabbit Suite v9.4.0: Offline-aware update check error messages (distinct offline & timeout feedback), UTF-8 clean auto-update manifest, and automated CI release pipeline.",
-  "force_update": false
+    "latest_version":  19,
+    "version_name":  "9.4.0",
+    "apk_url":  "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v9.4.0/UniversalRabbitSuite-v9.4.0-arm64-v8a-debug.apk",
+    "sha256":  "3699ca876047c8822d0096918e5c8212f5ef2119c0ba467e67fbfe773fe84fe1",
+    "expected_bytes":  212717228,
+    "apk_urls":  {
+                     "arm64-v8a":  "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v9.4.0/UniversalRabbitSuite-v9.4.0-arm64-v8a-debug.apk"
+                 },
+    "apk_sha256":  {
+                       "arm64-v8a":  "3699ca876047c8822d0096918e5c8212f5ef2119c0ba467e67fbfe773fe84fe1"
+                   },
+    "apk_sizes":  {
+                      "arm64-v8a":  212717228
+                  },
+    "release_notes":  "Universal Rabbit Suite v9.4.0: Offline-aware update check error messages (distinct offline \u0026 timeout feedback), UTF-8 clean auto-update manifest, and consistent signing certificate.",
+    "force_update":  false
 }
