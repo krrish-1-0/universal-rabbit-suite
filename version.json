@@ -1,7 +1,18 @@
 {
-    "latest_version":  17,
-    "version_name":  "9.2.1",
-    "apk_url":  "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v9.2.1/UniversalRabbitSuite-v9.2.1-arm64-v8a-debug.apk",
-    "release_notes":  "v9.2.1: New Browser 05 matte obsidian \u0026 3D brushed-gold compass adaptive launcher icon (with Android 13+ monochrome themed icon).",
-    "force_update":  true
+    "latest_version":  18,
+    "version_name":  "9.3.0",
+    "apk_url":  "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v9.3.0/UniversalRabbitSuite-v9.3.0-arm64-v8a-debug.apk",
+    "sha256":  "660e2245008755d9e11b47567d3a0d998453e7e44aaf814a8c77004d3a87c84d",
+    "expected_bytes":  212573115,
+    "apk_urls":  {
+                     "arm64-v8a":  "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v9.3.0/UniversalRabbitSuite-v9.3.0-arm64-v8a-debug.apk"
+                 },
+    "apk_sha256":  {
+                       "arm64-v8a":  "660e2245008755d9e11b47567d3a0d998453e7e44aaf814a8c77004d3a87c84d"
+                   },
+    "apk_sizes":  {
+                      "arm64-v8a":  212573115
+                  },
+    "release_notes":  "v9.3.0: Accessibility \u0026 Light/Dark polish — 48dp+ touch targets across browser toolbar, mini-player, and music controls; TalkBack semantics (Role.Tab, Role.Button, heading); Light Mode contrast fixes.",
+    "force_update":  false
 }
