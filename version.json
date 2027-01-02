@@ -1,18 +1,18 @@
 {
-    "latest_version":  18,
-    "version_name":  "9.3.0",
-    "apk_url":  "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v9.3.0/UniversalRabbitSuite-v9.3.0-arm64-v8a-debug.apk",
-    "sha256":  "660e2245008755d9e11b47567d3a0d998453e7e44aaf814a8c77004d3a87c84d",
-    "expected_bytes":  212573115,
-    "apk_urls":  {
-                     "arm64-v8a":  "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v9.3.0/UniversalRabbitSuite-v9.3.0-arm64-v8a-debug.apk"
-                 },
-    "apk_sha256":  {
-                       "arm64-v8a":  "660e2245008755d9e11b47567d3a0d998453e7e44aaf814a8c77004d3a87c84d"
-                   },
-    "apk_sizes":  {
-                      "arm64-v8a":  212573115
-                  },
-    "release_notes":  "v9.3.0: Accessibility \u0026 Light/Dark polish — 48dp+ touch targets across browser toolbar, mini-player, and music controls; TalkBack semantics (Role.Tab, Role.Button, heading); Light Mode contrast fixes.",
-    "force_update":  false
+  "latest_version": 19,
+  "version_name": "9.4.0",
+  "apk_url": "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v9.4.0/UniversalRabbitSuite-v9.4.0-arm64-v8a-debug.apk",
+  "sha256": "09960e77c493c28c485af37749360245c372b89e8a046a43836f5b3c297d4941",
+  "expected_bytes": 212573179,
+  "apk_urls": {
+    "arm64-v8a": "https://github.com/krrish-1-0/universal-rabbit-suite/releases/download/v9.4.0/UniversalRabbitSuite-v9.4.0-arm64-v8a-debug.apk"
+  },
+  "apk_sha256": {
+    "arm64-v8a": "09960e77c493c28c485af37749360245c372b89e8a046a43836f5b3c297d4941"
+  },
+  "apk_sizes": {
+    "arm64-v8a": 212573179
+  },
+  "release_notes": "Universal Rabbit Suite v9.4.0: Offline-aware update check error messages (distinct offline & timeout feedback), UTF-8 clean auto-update manifest, and automated CI release pipeline.",
+  "force_update": false
 }
