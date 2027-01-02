@@ -617,14 +617,14 @@ fun RabbitHomeDashboard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    IconButton(onClick = onToggleMiniPlayPause, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onToggleMiniPlayPause, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = if (uiState.isLocalAudioPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = "Play/Pause",
                             tint = primary
                         )
                     }
-                    IconButton(onClick = onMiniNextTrack, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onMiniNextTrack, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.SkipNext,
                             contentDescription = "Next Track",

@@ -1286,12 +1286,12 @@ private fun BrowserTopBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (uiState.canGoBack) {
-            IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", modifier = Modifier.size(20.dp))
             }
         }
         if (uiState.canGoForward) {
-            IconButton(onClick = onForward, modifier = Modifier.size(38.dp)) {
+            IconButton(onClick = onForward, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward", modifier = Modifier.size(20.dp))
             }
         }
@@ -1344,7 +1344,7 @@ private fun BrowserTopBar(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { onSubmitAddress() })
                 )
-                IconButton(onClick = onReloadOrStop, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onReloadOrStop, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = if (uiState.isLoading) Icons.Default.Close else Icons.Default.Refresh,
                         contentDescription = "Reload",
@@ -1354,7 +1354,7 @@ private fun BrowserTopBar(
             }
         }
         Spacer(Modifier.width(4.dp))
-        IconButton(onClick = onOpenShields, modifier = Modifier.size(38.dp)) {
+        IconButton(onClick = onOpenShields, modifier = Modifier.size(48.dp)) {
             Icon(
                 imageVector = Icons.Default.Shield,
                 contentDescription = "Shields",
@@ -1380,7 +1380,7 @@ private fun BrowserTopBar(
                 )
             }
         }
-        IconButton(onClick = onOpenMenu, modifier = Modifier.size(38.dp)) {
+        IconButton(onClick = onOpenMenu, modifier = Modifier.size(48.dp)) {
             Icon(Icons.Default.Menu, contentDescription = "Menu", modifier = Modifier.size(20.dp))
         }
     }
@@ -2273,7 +2273,7 @@ private fun QuickSortPlaylistDock(
             }
             FilterChip(selected = false, onClick = onCycleSpeed, label = { Text("${uiState.playbackSpeed}x") })
             FilterChip(selected = uiState.isMediaLooping, onClick = onToggleLoop, label = { Text("Loop") })
-            IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Close, "Close") }
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Close, "Close") }
         }
     }
 }

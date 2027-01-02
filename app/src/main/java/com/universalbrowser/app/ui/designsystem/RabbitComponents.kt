@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,6 +59,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.universalbrowser.app.core.capability.CapabilityStatus
@@ -116,9 +121,11 @@ fun RabbitPressCard(
                 scaleY = scale
             }
             .clip(shape)
+            .semantics { this.selected = selected }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
+                role = Role.Button,
                 onClick = onClick
             ),
         shape = shape,
@@ -167,6 +174,7 @@ fun StatusLedDot(
     size: Dp = 8.dp,
     modifier: Modifier = Modifier
 ) {
+    val inactiveDotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.30f)
     Canvas(modifier = modifier.size(size * 2.4f)) {
         val center = Offset(this.size.width / 2f, this.size.height / 2f)
         val dotRadius = size.toPx() / 2f
@@ -196,7 +204,7 @@ fun StatusLedDot(
             )
         } else {
             drawCircle(
-                color = Color.White.copy(alpha = 0.20f),
+                color = inactiveDotColor,
                 radius = dotRadius * 0.85f,
                 center = center
             )
@@ -393,8 +401,10 @@ fun GlassSegmentedControl(
                 Surface(
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .clickable { onSelect(index) },
+                        .semantics { this.selected = isSelected }
+                        .clickable(role = Role.Tab) { onSelect(index) },
                     shape = RoundedCornerShape(999.dp),
                     color = bgColor,
                     contentColor = fgColor,
@@ -560,10 +570,11 @@ fun StatusBadge(
     status: CapabilityStatus,
     modifier: Modifier = Modifier
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val (bg, fg) = when (status) {
         CapabilityStatus.STABLE -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
         CapabilityStatus.BETA -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-        CapabilityStatus.EXPERIMENTAL -> Color(0xFF2D1E10) to Color(0xFFFFBD73)
+        CapabilityStatus.EXPERIMENTAL -> if (isDark) Color(0xFF2D1E10) to Color(0xFFFFBD73) else Color(0xFFFFEDD5) to Color(0xFF9A3412)
         CapabilityStatus.PERMISSION_REQUIRED -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
         CapabilityStatus.UNAVAILABLE -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
     }
@@ -592,7 +603,7 @@ fun SectionHeader(
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontWeight = FontWeight.Bold,
-        modifier = modifier.padding(top = 10.dp, bottom = 4.dp, start = 4.dp)
+        modifier = modifier.padding(top = 10.dp, bottom = 4.dp, start = 4.dp).semantics { heading() }
     )
 }
 
@@ -692,7 +703,7 @@ fun EmptyState(
                     contentPadding = PaddingValues(horizontal = 32.dp, vertical = 13.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = primary,
-                        contentColor = Color(0xFF140904)
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     modifier = Modifier.shadow(
                         elevation = 14.dp,

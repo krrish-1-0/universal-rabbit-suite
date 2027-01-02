@@ -506,14 +506,14 @@ fun RabbitMusicScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            IconButton(onClick = onPrevTrack, modifier = Modifier.size(38.dp)) {
+                            IconButton(onClick = onPrevTrack, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Default.SkipPrevious, "Previous")
                             }
                             Surface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .clickable(onClick = onTogglePlayPause)
                             ) {
@@ -526,7 +526,7 @@ fun RabbitMusicScreen(
                                     )
                                 }
                             }
-                            IconButton(onClick = onNextTrack, modifier = Modifier.size(38.dp)) {
+                            IconButton(onClick = onNextTrack, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Default.SkipNext, "Next")
                             }
                         }
